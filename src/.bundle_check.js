@@ -3819,8 +3819,19 @@ function applyNetSnapshot(d) {
   if (state !== oldSt) {
     if (state === 'clear' || state === 'ending') playNetEvent('clear');
     else if (state === 'over') playNetEvent('over');
-    if (state === 'shop' && typeof shopReset === 'function' && netRole === 'guest') {
-      shopReset(0);
+    if (state === 'shopcut') {
+      try {
+        VD.currentTime = 0;
+        VD.muted = !sound;
+        VD.volume = sound ? Math.min(1, (typeof vol !== 'undefined' ? vol : 10) / 10) : 0;
+        const p = VD.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) {}
+    }
+    if (state === 'shop') {
+      try { VD.pause(); } catch (e) {}
+      if (typeof shopReset === 'function') shopReset(0);
+      if (typeof seenShopCut !== 'undefined') seenShopCut = true;
     }
   }
   lv = d.lv;
@@ -4036,6 +4047,8 @@ function initNetDomHandlers() {
 
 let korgFxT = 0;
 let storySub = false;
+let prevRKeys = {};
+const rOnce = (...a) => a.some(n => remoteKeys2 && remoteKeys2[n] && !prevRKeys[n]);
 
 function toMenu() {
   if (typeof netClose === 'function' && netRole) netClose();
@@ -4254,8 +4267,8 @@ function stepSlots(once) {
 
 function stepEnding(once) {
   endSeqT++;
-  if (once('Escape') || M2.r) { toMenu(); return; }
-  if (endSeqT > 30 && (once('Enter', 'Space', 'KeyE') || M2.l)) {
+  if (once('Escape') || rOnce('Escape') || M2.r) { toMenu(); return; }
+  if (endSeqT > 30 && (once('Enter', 'Space', 'KeyE') || rOnce('Enter', 'Space') || M2.l)) {
     if (endPage < 2) { endPage++; endSeqT = 0; SFX.mm(); }
     else toMenu();
   }
@@ -4511,7 +4524,7 @@ function step() {
   const once = (...a) => a.some(p);
   const prevState = state;
   const done = () => {
-    prev = { ...keys }; prev2 = { ...keys2 }; M2.l = M2.r = 0; M2.moved = 0; pu = {};
+    prev = { ...keys }; prev2 = { ...keys2 }; prevRKeys = { ...(remoteKeys2 || {}) }; M2.l = M2.r = 0; M2.moved = 0; pu = {};
     if (netRole === 'host') netSendState(prevState !== state);
   };
 
@@ -4527,7 +4540,8 @@ function step() {
       try {
         VD.muted = !sound;
         VD.volume = sound ? Math.min(1, vol / 10) : 0;
-        if (VD.paused) VD.play().catch(() => {});
+        if (VD.ended) { VD.currentTime = 0; }
+        if (VD.paused) { const p = VD.play(); if (p && p.catch) p.catch(() => {}); }
       } catch (e) {}
       // Host controls transition; P2 just watches.
       if (once('Escape')) { try { VD.pause(); } catch (e) {} toMenu(); }
@@ -4553,12 +4567,12 @@ function step() {
 
   if (state === 'chapter') {
     chapT++;
-    if (once('Enter', 'Space', 'KeyE', 'Escape') || M2.l || M2.r) openShop(lv > 0);
+    if (once('Enter', 'Space', 'KeyE', 'Escape') || rOnce('Enter', 'Space', 'Escape') || M2.l || M2.r) openShop(lv > 0);
     return done();
   }
 
   if (state === 'shopcut') {
-    const sk = once('Enter', 'Space', 'Escape') || M2.l || VD.ended;
+    const sk = once('Enter', 'Space', 'Escape') || rOnce('Enter', 'Space', 'Escape') || M2.l || VD.ended;
     if (sk) { try { VD.pause(); } catch (e) {} state = 'shop'; shopReset(shopEarned); }
     return done();
   }
@@ -4567,8 +4581,8 @@ function step() {
 
   if (state === 'cut') {
     cutT++;
-    const nx = cutT > 20 && (once('Enter', 'Space', 'KeyE') || M2.l);
-    const sk = once('Escape', 'KeyP') || M2.r;
+    const nx = cutT > 20 && (once('Enter', 'Space', 'KeyE') || rOnce('Enter', 'Space') || M2.l);
+    const sk = once('Escape', 'KeyP') || rOnce('Escape') || M2.r;
     if (sk || nx || cutT > 190) {
       if (sk || cutI >= I.cut.length - 1) { cutDone = true; state = 'ready'; wait = 100; SFX.mm(); }
       else { cutI++; cutT = 0; cutSfx(cutI); }
@@ -4580,9 +4594,9 @@ function step() {
 
   if (state === 'over' || state === 'clear') {
     endT++;
-    if (once('Escape') || M2.r) toMenu();
+    if (once('Escape') || rOnce('Escape') || M2.r) toMenu();
     else if (state === 'over' && kb.KeyL && !prev._kl) { restorePhaseSnapshot(); openShop(false); }
-    else if (endT > 30 && (once('Enter', 'Space', 'KeyE') || M2.l)) {
+    else if (endT > 30 && (once('Enter', 'Space', 'KeyE') || rOnce('Enter', 'Space') || M2.l)) {
       if (state === 'clear') {
         if (lv >= LV.length - 1) { state = 'ending'; endSeqT = 0; endPage = 0; SFX.mm(); }
         else { lv++; enterChapterFlow(); }

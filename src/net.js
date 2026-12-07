@@ -312,8 +312,19 @@ function applyNetSnapshot(d) {
   if (state !== oldSt) {
     if (state === 'clear' || state === 'ending') playNetEvent('clear');
     else if (state === 'over') playNetEvent('over');
-    if (state === 'shop' && typeof shopReset === 'function' && netRole === 'guest') {
-      shopReset(0);
+    if (state === 'shopcut') {
+      try {
+        VD.currentTime = 0;
+        VD.muted = !sound;
+        VD.volume = sound ? Math.min(1, (typeof vol !== 'undefined' ? vol : 10) / 10) : 0;
+        const p = VD.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) {}
+    }
+    if (state === 'shop') {
+      try { VD.pause(); } catch (e) {}
+      if (typeof shopReset === 'function') shopReset(0);
+      if (typeof seenShopCut !== 'undefined') seenShopCut = true;
     }
   }
   lv = d.lv;
