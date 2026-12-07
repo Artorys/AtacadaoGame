@@ -106,8 +106,12 @@ function Tshop(s, X, Y, sz, col, al) {
 
 const shopN = () => shopTab ? SHOP_IVL.length : SHOP_IT.length;
 const shopKy = i => shopTab + '_' + i;
-const cardR = i => ({ x: 138 + (i % 2) * 170, y: 55 + (i >> 1) * 45, w: 164, h: 44 });
-const tabR = tb => tb ? { x: 222, y: 37, w: 104, h: 15 } : { x: 138, y: 37, w: 78, h: 15 };
+const cardR = i => coop
+  ? ({ x: 126 + (i % 2) * 116, y: 55 + (i >> 1) * 45, w: 112, h: 44 })
+  : ({ x: 138 + (i % 2) * 170, y: 55 + (i >> 1) * 45, w: 164, h: 44 });
+const tabR = tb => coop
+  ? (tb ? { x: 210, y: 37, w: 86, h: 15 } : { x: 126, y: 37, w: 78, h: 15 })
+  : (tb ? { x: 222, y: 37, w: 104, h: 15 } : { x: 138, y: 37, w: 78, h: 15 });
 const pSwitchR = p => p ? { x: 382, y: 37, w: 42, h: 15 } : { x: 336, y: 37, w: 42, h: 15 };
 const startR = { x: 326, y: 289, w: 146, h: 24 };
 const inR = (R, a, b) => a >= R.x && a < R.x + R.w && b >= R.y && b < R.y + R.h;
@@ -467,75 +471,115 @@ function drawShop() {
     if (a) r(R.x + 2, R.y + R.h - 1, R.w - 4, 2, '#4a3a70');
   }
 
-  // Co-op P1 / P2 Mouse & Preview selector pills
-  if (coop) {
-    for (let p = 0; p < 2; p++) {
-      const R = pSwitchR(p), a = buyer === p;
-      r(R.x, R.y, R.w, R.h, '#0b0710');
-      r(R.x + 1, R.y + 1, R.w - 2, R.h - 2, a ? (p ? '#ff9f43' : '#7dff9a') : '#3a2d52');
-      r(R.x + 2, R.y + 2, R.w - 4, R.h - 3, a ? (p ? '#4a2614' : '#1b452c') : '#241c34');
-      Tshop('VER P' + (p + 1), R.x + R.w / 2, R.y + 11, 6.5, a ? '#fff' : '#8f86ab', 'center');
-    }
-  }
-
-  // Korg panel
-  pnlShop(10, 56, 118, 66, '#1c1430', '#4b3d68');
-  if (SP.kg && SP.kg.width) {
-    const w = SP.kg.width * 0.86, h = SP.kg.height * 0.86, t0 = shopTM / 24;
-    x.drawImage(SP.kg, 69 - w / 2, 86 - h / 2 + Math.sin(t0) * 2, w, h);
-  }
-  Tshop('SYNTHS & ARMAS', 69, 118, 6, '#9fb0d8', 'center');
-
-  // Weapon preview panel (for active buyer)
-  pnlShop(10, 127, 118, 65, '#1c1430', buyer ? '#ff9f43' : '#4b3d68');
-  Tshop('ARMA ' + (coop ? 'P' + (buyer + 1) : 'EM USO'), 69, 138, 6.5, buyer ? '#ff9f43' : '#9fb0d8', 'center');
-  {
-    const curSel = buyer === 1 ? shopSel2 : shopSel;
+  function drawPlayerPanel(pIdx, px, pw) {
+    const ivp = getINV(pIdx);
+    const col = pIdx ? '#ff9f43' : '#7dff9a';
+    const dark = pIdx ? '#2a1812' : '#14261c';
+    const midX = px + pw / 2;
+    // weapon preview
+    pnlShop(px, 56, pw, 72, '#1c1430', col);
+    Tshop('P' + (pIdx + 1) + ' ARMA', midX, 68, 6.5, col, 'center');
+    const curSel = pIdx === 1 ? shopSel2 : shopSel;
     const hovShot = !shopTab && curSel === 3;
     const hovFac = !shopTab && curSel === 4;
     const hovMag = !shopTab && curSel === 2;
-    const showShot = hovShot || (iv.eshot && !hovFac && !hovMag);
-    const showFac = hovFac || (iv.efac && !showShot && !hovMag);
-    const showMag = hovMag || (iv.emag && !showShot && !showFac);
-
-    if (buyer === 1 && I2.atk && I2.atk[0]) {
+    const showShot = hovShot || (ivp.eshot && !hovFac && !hovMag);
+    const showFac = hovFac || (ivp.efac && !showShot && !hovMag);
+    const showMag = hovMag || (ivp.emag && !showShot && !showFac);
+    if (pIdx === 1 && I2.atk && I2.atk[0]) {
       const im = showShot ? A2('atk', 10) : showFac ? A2('atk', 8) : showMag ? A2('atk', 12) : I2.idle[0];
-      if (im && im.width) put(im, 69, 179, 36, false);
-      Tshop(showShot ? 'P2: ESPINGARDA' : showFac ? 'P2: FACÃO' : showMag ? 'P2: MAGNUM x2' : 'P2: PADRÃO', 69, 187, 6, '#ffd23f', 'center');
+      if (im && im.width) put(im, midX, 111, 34, false);
     } else if (showShot || showFac) {
       const k = showShot ? 'wd' : 'wh';
       const im = getSP(k);
       if (im && im.width) {
-        const fw = im.width / 8, sc = Math.min(0.75, 104 / fw, 38 / im.height);
+        const fw = im.width / 8, sc = Math.min(0.65, (pw - 12) / fw, 34 / im.height);
         const fi = Math.floor(shopTM / 10) % 8;
-        x.drawImage(im, fi * fw + 1, 0, fw - 2, im.height, 69 - fw * sc / 2, 143, fw * sc, im.height * sc);
+        x.drawImage(im, fi * fw + 1, 0, fw - 2, im.height, midX - fw * sc / 2, 76, fw * sc, im.height * sc);
       }
-      Tshop(showShot ? 'ESPINGARDA' : 'FACÃO', 69, 187, 6, '#7dff9a', 'center');
     } else if (showMag) {
       const im = getSP('xs');
-      if (im && im.width) { const h = 36, w = im.width * h / im.height; x.drawImage(im, 69 - w / 2, 144, w, h); }
-      Tshop('MAGNUM (DANO x2)', 69, 187, 6, '#ffd23f', 'center');
+      if (im && im.width) { const h = 32, w = im.width * h / im.height; x.drawImage(im, midX - w / 2, 78, w, h); }
     } else {
       const im = getSP('xe');
-      if (im && im.width) { const h = 36, w = im.width * h / im.height; x.drawImage(im, 69 - w / 2, 144, w, h); }
-      Tshop('REVÓLVER PADRÃO', 69, 187, 6, '#8fe4ff', 'center');
+      if (im && im.width) { const h = 32, w = im.width * h / im.height; x.drawImage(im, midX - w / 2, 78, w, h); }
     }
+    Tshop(showShot ? 'ESPINGARDA' : showFac ? 'FACÃO' : showMag ? 'MAGNUM' : 'REVÓLVER', midX, 124, 5.8, '#fff', 'center');
+
+    // equipment
+    pnlShop(px, 132, pw, 96, '#1c1430', col);
+    Tshop('P' + (pIdx + 1) + ' EQUIP.', midX, 144, 6.5, col, 'center');
+    [['MAGNUM', 'mag'], ['ESPINGARDA', 'shot'], ['FACÃO', 'fac']].forEach((q, j) => {
+      const y = 156 + j * 12;
+      Tshop(q[0], px + 6, y, 5.8, ivp[q[1]] ? '#fff' : '#6b6585');
+      const st = !ivp[q[1]] ? '---' : ivp.eq[q[1]] ? 'ON' : 'OFF';
+      Tshop(st, px + pw - 6, y, 5.8, !ivp[q[1]] ? '#6b6585' : ivp.eq[q[1]] ? '#7dff9a' : '#ffd23f', 'right');
+    });
+    r(px + 6, 192, pw - 12, 1, '#4b3d68');
+    Tshop('BOMBAS', px + 6, 204, 6, '#8fe4ff');
+    Tshop('x' + ivp.bombs, px + pw - 6, 204, 6, '#8fe4ff', 'right');
+    Tshop('KORG', px + 6, 216, 6, '#8fe4ff');
+    Tshop('x' + ivp.korg, px + pw - 6, 216, 6, '#8fe4ff', 'right');
   }
 
-  // Equipment panel
-  pnlShop(10, 197, 118, 83, '#1c1430', buyer ? '#ff9f43' : '#4b3d68');
-  Tshop('EQUIPAMENTO ' + (coop ? 'P' + (buyer + 1) : ''), 69, 209, 7, '#ffd23f', 'center');
-  [['MAGNUM', 'mag'], ['ESPINGARDA', 'shot'], ['FACÃO', 'fac']].forEach((q, j) => {
-    const y = 221 + j * 11;
-    Tshop(q[0], 16, y, 6.5, iv[q[1]] ? '#fff' : '#6b6585');
-    const st = !iv[q[1]] ? '---' : iv.eq[q[1]] ? 'ON' : 'OFF';
-    Tshop(st, 122, y, 6.5, !iv[q[1]] ? '#6b6585' : iv.eq[q[1]] ? '#7dff9a' : '#ffd23f', 'right');
-  });
-  r(16, 254, 106, 1, '#4b3d68');
-  Tshop('BOMBAS', 16, 265, 6.5, '#8fe4ff');
-  Tshop('x' + iv.bombs, 122, 265, 6.5, '#8fe4ff', 'right');
-  Tshop('KORG', 16, 275, 6.5, '#8fe4ff');
-  Tshop('x' + iv.korg, 122, 275, 6.5, '#8fe4ff', 'right');
+  if (coop) {
+    drawPlayerPanel(0, 6, 114);
+    drawPlayerPanel(1, 360, 114);
+  } else {
+    // Korg panel
+    pnlShop(10, 56, 118, 66, '#1c1430', '#4b3d68');
+    if (SP.kg && SP.kg.width) {
+      const w = SP.kg.width * 0.86, h = SP.kg.height * 0.86, t0 = shopTM / 24;
+      x.drawImage(SP.kg, 69 - w / 2, 86 - h / 2 + Math.sin(t0) * 2, w, h);
+    }
+    Tshop('SYNTHS & ARMAS', 69, 118, 6, '#9fb0d8', 'center');
+
+    // Weapon preview panel (for active buyer)
+    pnlShop(10, 127, 118, 65, '#1c1430', '#4b3d68');
+    Tshop('ARMA EM USO', 69, 138, 6.5, '#9fb0d8', 'center');
+    {
+      const curSel = shopSel;
+      const hovShot = !shopTab && curSel === 3;
+      const hovFac = !shopTab && curSel === 4;
+      const hovMag = !shopTab && curSel === 2;
+      const showShot = hovShot || (iv.eshot && !hovFac && !hovMag);
+      const showFac = hovFac || (iv.efac && !showShot && !hovMag);
+      const showMag = hovMag || (iv.emag && !showShot && !showFac);
+      if (showShot || showFac) {
+        const k = showShot ? 'wd' : 'wh';
+        const im = getSP(k);
+        if (im && im.width) {
+          const fw = im.width / 8, sc = Math.min(0.75, 104 / fw, 38 / im.height);
+          const fi = Math.floor(shopTM / 10) % 8;
+          x.drawImage(im, fi * fw + 1, 0, fw - 2, im.height, 69 - fw * sc / 2, 143, fw * sc, im.height * sc);
+        }
+        Tshop(showShot ? 'ESPINGARDA' : 'FACÃO', 69, 187, 6, '#7dff9a', 'center');
+      } else if (showMag) {
+        const im = getSP('xs');
+        if (im && im.width) { const h = 36, w = im.width * h / im.height; x.drawImage(im, 69 - w / 2, 144, w, h); }
+        Tshop('MAGNUM (DANO x2)', 69, 187, 6, '#ffd23f', 'center');
+      } else {
+        const im = getSP('xe');
+        if (im && im.width) { const h = 36, w = im.width * h / im.height; x.drawImage(im, 69 - w / 2, 144, w, h); }
+        Tshop('REVÓLVER PADRÃO', 69, 187, 6, '#8fe4ff', 'center');
+      }
+    }
+
+    // Equipment panel
+    pnlShop(10, 197, 118, 83, '#1c1430', '#4b3d68');
+    Tshop('EQUIPAMENTO', 69, 209, 7, '#ffd23f', 'center');
+    [['MAGNUM', 'mag'], ['ESPINGARDA', 'shot'], ['FACÃO', 'fac']].forEach((q, j) => {
+      const y = 221 + j * 11;
+      Tshop(q[0], 16, y, 6.5, iv[q[1]] ? '#fff' : '#6b6585');
+      const st = !iv[q[1]] ? '---' : iv.eq[q[1]] ? 'ON' : 'OFF';
+      Tshop(st, 122, y, 6.5, !iv[q[1]] ? '#6b6585' : iv.eq[q[1]] ? '#7dff9a' : '#ffd23f', 'right');
+    });
+    r(16, 254, 106, 1, '#4b3d68');
+    Tshop('BOMBAS', 16, 265, 6.5, '#8fe4ff');
+    Tshop('x' + iv.bombs, 122, 265, 6.5, '#8fe4ff', 'right');
+    Tshop('KORG', 16, 275, 6.5, '#8fe4ff');
+    Tshop('x' + iv.korg, 122, 275, 6.5, '#8fe4ff', 'right');
+  }
 
   if (richardSayT > 0 && shopMt <= 0) richardSayT--;
 
@@ -641,7 +685,10 @@ function stepShop(on) {
     for (let i = 0; i < N; i++) if (inR(cardR(i), M2.x, M2.y)) ov = i;
     if (inR(startR, M2.x, M2.y)) ov = N;
     for (let tb = 0; tb < 2; tb++) if (inR(tabR(tb), M2.x, M2.y)) tv = tb;
-    if (coop) for (let p = 0; p < 2; p++) if (inR(pSwitchR(p), M2.x, M2.y)) pv = p;
+    if (coop) {
+      if (M2.x >= 6 && M2.x <= 120 && M2.y >= 56 && M2.y <= 228) pv = 0;
+      if (M2.x >= 360 && M2.x <= 474 && M2.y >= 56 && M2.y <= 228) pv = 1;
+    }
     if (M2.moved && ov >= 0) {
       if (activeMouseBuyer === 1 && coop) {
         if (ov !== shopSel2) { shopSel2 = ov; SFX.mm(); }
