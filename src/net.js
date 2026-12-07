@@ -288,10 +288,10 @@ function netSendShopAction(msg) {
 function netShopAction(msg, pIdx) {
   if (!msg) return;
   const sel = (msg.i | 0);
-  // Tab is local-only per player UI (do not sync).
+  // Tab is local-only per player UI (do not sync). Music tab is host-only.
   if (msg.a === 'tab') return;
   if (msg.a === 'start') { if (typeof startFromShop === 'function') startFromShop(); return; }
-  if (msg.a === 'buy') { if (typeof buyShopItem === 'function') buyShopItem(sel, pIdx); return; }
+  if (msg.a === 'buy') { if (typeof buyShopItem === 'function') buyShopItem(sel, pIdx, 0); return; }
   if (msg.a === 'inv') { if (typeof invShopAct === 'function') invShopAct(sel, pIdx); return; }
 }
 

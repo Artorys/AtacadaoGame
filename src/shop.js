@@ -193,20 +193,21 @@ function startFromShop() {
   }
 }
 
-function buyShopItem(idx, pIdx) {
-  if (shopTab === 2 && typeof netRole !== 'undefined' && netRole === 'guest') {
+function buyShopItem(idx, pIdx, tabOverride) {
+  const tab = (typeof tabOverride === 'number') ? tabOverride : shopTab;
+  if (tab === 2 && typeof netRole !== 'undefined' && netRole === 'guest') {
     shopMsg = 'SOMENTE O HOST PODE ESCOLHER MÚSICAS';
     shopMt = 120; beep(150, 0.2, 'sawtooth'); return;
   }
-  if (shopTab === 2 && !canUseMusicShop()) return;
-  const it = shopTab === 2 ? SHOP_MUS[idx] : SHOP_IT[idx];
+  if (tab === 2 && !canUseMusicShop()) return;
+  const it = tab === 2 ? SHOP_MUS[idx] : SHOP_IT[idx];
   const k = shopKy(idx);
   const st = getST(pIdx);
   const tag = coop ? 'P' + (pIdx + 1) + ': ' : '';
   if (it[4] && it[3](pIdx)) {
     it[4](pIdx);
     const tr = it[7];
-    shopMsg = (shopTab === 2 ? '' : tag) + 'MÚSICA ' + SN_LABEL(getINV(pIdx).sa[tr]);
+    shopMsg = (tab === 2 ? '' : tag) + 'MÚSICA ' + SN_LABEL(getINV(pIdx).sa[tr]);
     shopMt = 90;
     shopFl[k] = 14;
     setRichardLine('Track ajustada para ' + SN_LABEL(getINV(pIdx).sa[tr]) + '!', 140);
@@ -215,7 +216,7 @@ function buyShopItem(idx, pIdx) {
     shopMt = 90;
     beep(150, 0.15, 'sawtooth');
     shopShk[k] = 12;
-    setRichardLine((shopTab === 2 ? 'Essa música já é sua.' : tag + 'já garantiu esse item! Veja na aba INVENTÁRIO.'), 140);
+    setRichardLine((tab === 2 ? 'Essa música já é sua.' : tag + 'já garantiu esse item! Veja na aba INVENTÁRIO.'), 140);
   } else if (st.c < it[1]) {
     shopMsg = tag + 'MOEDAS INSUFICIENTES';
     shopMt = 90;
@@ -227,7 +228,7 @@ function buyShopItem(idx, pIdx) {
     st.c -= it[1];
     it[2](pIdx);
     persistShop();
-    shopMsg = (shopTab === 2 ? '' : tag) + 'COMPRADO (' + it[0] + ')!';
+    shopMsg = (tab === 2 ? '' : tag) + 'COMPRADO (' + it[0] + ')!';
     shopMt = 75;
     beep(880, 0.1, 'square');
     beep(1175, 0.1, 'square', 0.08);
