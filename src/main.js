@@ -62,12 +62,9 @@ function launchCurrentPhase(withCut = true) {
       cutSfx(0);
     } else state = 'ready';
   } else {
-    init4();
-    if (withCut && !p4CutDone) {
-      state = 'p4cut';
-      cutI = 0; cutT = 0;
-      P4CS[0] && P4CS[0]();
-    } else state = 'ready';
+    state = 'ending';
+    endSeqT = 0;
+    endPage = 0;
   }
 }
 
@@ -173,7 +170,6 @@ function stepSlots(once) {
         else SHOP_ST2 = { c: 500, ls: score };
         if (s.INV2) normalizeInvObj(INV2, s.INV2);
         cutDone = lv > 2;
-        p4CutDone = false;
         slotConfirm = -1;
         enterChapterFlow();
       }
@@ -185,7 +181,7 @@ function stepSlots(once) {
       SL[sS] = null;
       lv = 0; score = 0;
       resetSlotInventories();
-      cutDone = false; p4CutDone = false; seenShopCut = false;
+      cutDone = false; seenShopCut = false;
       persistSlots();
       persistShop();
       slotConfirm = -1;
@@ -369,8 +365,8 @@ function drawCutscene(arr, totalFrames, maxT, label) {
     x.save();
     x.imageSmoothingEnabled = true;
     const zoom = 1 + Math.min(0.03, cutT / maxT * 0.03);
-    const dw = label === 'CAPÍTULO 4' ? 360 : 432;
-    const dh = label === 'CAPÍTULO 4' ? 270 : 306;
+    const dw = 432;
+    const dh = 306;
     const dx = (480 - dw * zoom) / 2;
     const dy = (302 - dh * zoom) / 2;
     x.globalAlpha = Math.min(1, cutT / 14);
@@ -501,17 +497,6 @@ function step() {
     return done();
   }
 
-  if (state === 'p4cut') {
-    cutT++;
-    const nx = cutT > 20 && (once('Enter', 'Space', 'KeyE') || M2.l);
-    const sk = once('Escape', 'KeyP') || M2.r;
-    if (sk || nx || cutT > 310) {
-      if (sk || cutI >= P4C_IMG.length - 1) { p4CutDone = true; state = 'ready'; wait = 100; SFX.mm(); }
-      else { cutI++; cutT = 0; P4CS[cutI] && P4CS[cutI](); }
-    }
-    return done();
-  }
-
   if (state === 'ending') { stepEnding(once); return done(); }
 
   if (state === 'over' || state === 'clear') {
@@ -519,8 +504,10 @@ function step() {
     if (once('Escape') || M2.r) toMenu();
     else if (state === 'over' && kb.KeyL && !prev._kl) { restorePhaseSnapshot(); openShop(false); }
     else if (endT > 30 && (once('Enter', 'Space', 'KeyE') || M2.l)) {
-      if (state === 'clear') { lv++; enterChapterFlow(); }
-      else { restorePhaseSnapshot(); launchCurrentPhase(false); }
+      if (state === 'clear') {
+        if (lv >= LV.length - 1) { state = 'ending'; endSeqT = 0; endPage = 0; SFX.mm(); }
+        else { lv++; enterChapterFlow(); }
+      } else { restorePhaseSnapshot(); launchCurrentPhase(false); }
     }
     prev._kl = !!kb.KeyL;
     return done();
@@ -553,8 +540,7 @@ function step() {
   stepRadio();
 
   if (lv < 2) step12();
-  else if (lv === 2) step3();
-  else step4();
+  else step3();
 
   return done();
 }
@@ -604,14 +590,11 @@ function draw() {
     drawShop();
   } else if (state === 'cut') {
     drawCutscene(I.cut, I.cut.length, 190, 'CAPÍTULO 3');
-  } else if (state === 'p4cut') {
-    drawCutscene(P4C_IMG, P4C_IMG.length, 310, 'CAPÍTULO 4');
   } else if (state === 'ending') {
     drawEnding();
   } else {
     if (lv < 2) draw12();
-    else if (lv === 2) draw3();
-    else draw4();
+    else draw3();
 
     if (window.__fz > 0 || korgFxT > 0) {
       if (window.__fz > 0) {

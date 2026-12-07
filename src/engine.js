@@ -68,12 +68,6 @@ function getSP(k) {
   return im._cleanCanvas || im;
 }
 
-const P4C_IMG = P4C.map(s => {
-  const i = new Image();
-  i.src = s;
-  return i;
-});
-
 // ===== GAME CONSTANTS =====
 const OY = 50, FL = 232;
 const P2_SCALE = 68 / 100;
@@ -87,8 +81,7 @@ const KINDS = [
 const LV = [
   { n: 3, pal: [30], time: 85, spawn: 6, hp: 3, kills: 0, name: 'CORREDOR DE MERCEARIA', short: 'MERCEARIA' },
   { n: 4, pal: [45], time: 110, spawn: 4.5, hp: 5, kills: 0, name: 'DIA DE OFERTA', short: 'OFERTA' },
-  { n: 5, pal: [1], time: 180, spawn: 4, hp: 4, kills: 35, name: 'O ESTACIONAMENTO DO ATACADÃO', short: 'ESTACIONAMENTO' },
-  { n: 3, pal: [1], time: 125, spawn: 4, hp: 5, kills: 0, name: 'O DEPÓSITO', short: 'DEPÓSITO' }
+  { n: 5, pal: [1], time: 180, spawn: 4, hp: 4, kills: 35, name: 'O ESTACIONAMENTO DO ATACADÃO', short: 'ESTACIONAMENTO' }
 ];
 const DIF = ['FÁCIL', 'NORMAL', 'DIFÍCIL', 'MUITO DIFÍCIL', 'IMPOSSÍVEL'];
 const DIFF_MULT = [0.7, 1, 1.35, 1.9, 2.6];
@@ -108,7 +101,7 @@ let pallet = 0, boxes = 0, total = 0, prod = 70, errors = 0, streak = 0;
 let flash = 0, flashC = '#fff', shake = 0, t = 0, wait = 0, paused = false;
 let sound = true, ac = null, mg = null, nb = null;
 let sel = 0, sub = false, diff = 1, saved = null, endT = 0;
-let kills = 0, cutI = 0, cutT = 0, cutDone = false, p4CutDone = false;
+let kills = 0, cutI = 0, cutT = 0, cutDone = false;
 let fsPad = 0, mode = 0, vol = 7, dev = 'kb', gp = null, gp2 = null;
 let kb = {}, pk = {}, pk2 = {}, ms = {}, tc = {}, pu = {};
 let toast = 0, toastT = '', wasCr = false;
@@ -260,9 +253,6 @@ function restorePhaseSnapshot() {
 }
 
 // ===== AUDIO ENGINE =====
-const P4_MUS = new Audio(P4M);
-P4_MUS.loop = true;
-window.__MUS = P4_MUS;
 
 const SFXK = new Audio(SFX_B);
 const VD = document.createElement('video');
@@ -324,15 +314,12 @@ function musicStep() {
 
   const silentStates = ['over', 'shopcut', 'slots', 'chapter'];
   let wantMU = null;
-  let wantP4 = false;
 
   if (!CUR_MS && !paused && sound && !silentStates.includes(state)) {
     if (state === 'title' || state === 'exit' || state === 'clear' || state === 'win' || state === 'ending' || state === 'shop') {
       wantMU = 'l';
     } else if (state === 'cut') {
       wantMU = 'k';
-    } else if (lv === 3 && (state === 'p4cut' || state === 'p4play' || state === 'p4end' || state === 'ready' || state === 'play')) {
-      wantP4 = true;
     } else if (state === 'ready' || state === 'play') {
       wantMU = ['a', 'b', 'c'][Math.min(lv, 2)];
     }
@@ -355,13 +342,6 @@ function musicStep() {
   if (wantMU && !paused && sound && MU[wantMU].paused && mt++ % 15 === 0) {
     const p = MU[wantMU].play();
     p && p.catch && p.catch(() => {});
-  }
-
-  if (wantP4 && !paused && sound) {
-    P4_MUS.volume = Math.min(1, (vol / 10) * 0.35);
-    if (P4_MUS.paused) P4_MUS.play().catch(() => {});
-  } else if (!P4_MUS.paused) {
-    P4_MUS.pause();
   }
 }
 
@@ -441,14 +421,6 @@ const CS = {
 };
 const cutSfx = i => CS[i] && CS[i]();
 
-const P4CS = {
-  0: () => SFX.mst(0),
-  4: () => SFX.gr(0.7),
-  7: () => SFX.sg(),
-  10: () => jingle([392, 494], 'triangle'),
-  13: () => beep(660, 0.08, 'square'),
-  15: () => jingle([392, 523, 659], 'square')
-};
 
 // ===== INPUT & DUAL GAMEPAD POLLING =====
 const D = () => mode == 2 ? (gp ? 'pad' : 'kb') : mode == 1 ? 'kb' : dev;
@@ -800,18 +772,6 @@ const CHAPTERS = [
     lines: [
       'Os carrinhos e caixas possuídas invadiram o estacionamento inteiro!',
       'Um misterioso Xerife surge da neblina para lutar lado a lado com vocês. Limpem a área!'
-    ],
-    portrait: 'p1',
-    speaker: 'XERIFE'
-  },
-  {
-    num: 'CAPÍTULO 4',
-    title: 'O CORAÇÃO DO DEPÓSITO',
-    place: 'DEPÓSITO DOS FUNDOS · ZONA DE CONTENÇÃO',
-    goal: 'Protejam o colega enquanto ele planta as 3 bombas C4.',
-    lines: [
-      'O tremor vem do depósito fechado. O Xerife assume a linha de frente contra a horda!',
-      'Mantenham os mímicos longe das C4 e destruam a Fonte do Depósito de uma vez por todas!'
     ],
     portrait: 'p1',
     speaker: 'XERIFE'

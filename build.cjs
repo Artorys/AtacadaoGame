@@ -29,7 +29,7 @@ const audioAssets = [
 
 const assetsBlock = [l10, l12, l185, l312, p2Assets, p1Assets, ...audioAssets].join('\n');
 const style = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
-const jsFiles = ['engine.js', 'phases12.js', 'phase3.js', 'phase4.js', 'shop.js', 'net.js', 'main.js'];
+const jsFiles = ['engine.js', 'phases12.js', 'phase3.js', 'shop.js', 'net.js', 'main.js'];
 const scriptBlock = jsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n\n');
 
 const tpl = fs.readFileSync(path.join(root, 'src', 'index.template.html'), 'utf8');

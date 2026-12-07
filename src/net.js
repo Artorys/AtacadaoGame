@@ -121,7 +121,6 @@ function startOnlineHost() {
       score = 0;
       resetSlotInventories();
       cutDone = false;
-      p4CutDone = false;
       seenShopCut = false;
       enterChapterFlow();
     });
@@ -260,12 +259,6 @@ function buildNetSnapshot() {
       p: T.p, p2: T.p2, s: T.s, m: T.m, b: T.b, bo: T.bo, rings: T.rings,
       cx: T.cx, cy: T.cy
     };
-  } else if (lv === 3 && Q4) {
-    pkt.p4 = {
-      p1: Q4.p1, p2: Q4.p2, R: Q4.R, spots: Q4.spots,
-      bul: Q4.bul, mon: Q4.mon, dec: Q4.dec, rings: Q4.rings,
-      act: Q4.act, boss: Q4.boss, time: Q4.time, shake: Q4.shake
-    };
   }
   return pkt;
 }
@@ -357,23 +350,6 @@ function applyNetSnapshot(d) {
     T.cx = d.p3.cx;
     T.cy = d.p3.cy;
   }
-  if (d.p4) {
-    if (!Q4) Q4 = { fx: [] };
-    Q4.t = t;
-    Q4.p1 = d.p4.p1;
-    Q4.p2 = d.p4.p2;
-    Q4.players = Q4.p2 ? [Q4.p1, Q4.p2] : [Q4.p1];
-    Q4.R = d.p4.R;
-    Q4.spots = d.p4.spots;
-    Q4.bul = d.p4.bul;
-    Q4.mon = d.p4.mon;
-    Q4.dec = d.p4.dec;
-    Q4.rings = d.p4.rings;
-    Q4.act = d.p4.act;
-    Q4.boss = d.p4.boss;
-    Q4.time = d.p4.time;
-    Q4.shake = d.p4.shake;
-  }
 }
 
 function drawOnlineLobby() {
@@ -387,7 +363,7 @@ function drawOnlineLobby() {
   r(42, 54, 396, 171, '#141b30');
 
   if (netLobbyMode === 0) {
-    txt('Jogue os 4 capítulos e compre na Loja com um amigo pela internet!', 240, 78, 8.5, '#9fb0d8');
+    txt('Jogue os 3 capítulos e compre na Loja com um amigo pela internet!', 240, 78, 8.5, '#9fb0d8');
     const opts = ['CRIAR SALA (SER P1 - HOST)', 'ENTRAR NUMA SALA (SER P2)', 'VOLTAR AO MENU'];
     opts.forEach((lbl, i) => {
       const y = 114 + i * 28, on = sel === i;
