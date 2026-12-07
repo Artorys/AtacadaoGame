@@ -487,6 +487,8 @@ function step() {
 
   if (netRole === 'guest' && netConnected) {
     netSendInput();
+    // Guest: host is authoritative for game flow, but shop UI is local/separate.
+    if (state === 'shop') { stepShop(once); return done(); }
     if (once('Escape')) toMenu();
     return done();
   }
