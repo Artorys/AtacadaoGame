@@ -193,6 +193,11 @@ function aim3(pl) {
     const d = Math.hypot(tx - pl.x, ty - pl.y) || 1;
     return [(tx - pl.x) / d, (ty - pl.y) / d];
   }
+  if (pl.idx === 1 && typeof netRole !== 'undefined' && netRole === 'host' && typeof remoteMouse2 !== 'undefined' && remoteMouse2 && remoteMouse2.a) {
+    const tx = remoteMouse2.x / Z3 + T.cx, ty = (remoteMouse2.y - OY) / Z3 + T.cy + 36;
+    const d = Math.hypot(tx - pl.x, ty - pl.y) || 1;
+    return [(tx - pl.x) / d, (ty - pl.y) / d];
+  }
   let best = null, bd = 330, near = null, nd = 420;
   for (const m of T.m) {
     if (m.st === 'die') continue;

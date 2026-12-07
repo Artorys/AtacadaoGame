@@ -2038,6 +2038,11 @@ function aim3(pl) {
     const d = Math.hypot(tx - pl.x, ty - pl.y) || 1;
     return [(tx - pl.x) / d, (ty - pl.y) / d];
   }
+  if (pl.idx === 1 && typeof netRole !== 'undefined' && netRole === 'host' && typeof remoteMouse2 !== 'undefined' && remoteMouse2 && remoteMouse2.a) {
+    const tx = remoteMouse2.x / Z3 + T.cx, ty = (remoteMouse2.y - OY) / Z3 + T.cy + 36;
+    const d = Math.hypot(tx - pl.x, ty - pl.y) || 1;
+    return [(tx - pl.x) / d, (ty - pl.y) / d];
+  }
   let best = null, bd = 330, near = null, nd = 420;
   for (const m of T.m) {
     if (m.st === 'die') continue;
@@ -3424,6 +3429,7 @@ let netStatus = '';
 let netErr = '';
 let netConnected = false;
 let remoteKeys2 = {};
+let remoteMouse2 = null; // {x,y,active} from guest for P2 mouse aim
 let netEvents = [];
 let netTick = 0;
 let netLobbyMode = 0; // 0 = choose create/join, 1 = host waiting, 2 = guest joining
@@ -3484,6 +3490,7 @@ function netClose() {
   netErr = '';
   netStatus = '';
   remoteKeys2 = {};
+  remoteMouse2 = null;
   netEvents = [];
 }
 
@@ -3540,8 +3547,9 @@ function startOnlineHost() {
       enterChapterFlow();
     });
     conn.on('data', msg => {
-      if (msg && msg.t === 'in' && msg.k) {
-        remoteKeys2 = msg.k;
+      if (msg && msg.t === 'in') {
+        if (msg.k) remoteKeys2 = msg.k;
+        if (msg.m && typeof msg.m.x === 'number') remoteMouse2 = msg.m;
       }
     });
     conn.on('close', () => {
@@ -3549,6 +3557,7 @@ function startOnlineHost() {
       toast = 240;
       toastT = 'JOGADOR 2 DESCONECTOU!';
       remoteKeys2 = {};
+      remoteMouse2 = null;
     });
     conn.on('error', () => {
       netConnected = false;
@@ -3637,7 +3646,8 @@ function netSendInput() {
   if (keys.KeyB) k.KeyB = 1;
   if (keys.KeyV) k.KeyV = 1;
   if (keys.KeyT) k.KeyT = 1;
-  try { netConn.send({ t: 'in', k }); } catch (e) {}
+  const m = { x: M2.x, y: M2.y, a: M2.playActive ? 1 : 0 };
+  try { netConn.send({ t: 'in', k, m }); } catch (e) {}
 }
 
 function buildNetSnapshot() {
