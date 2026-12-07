@@ -19,7 +19,14 @@ for (const [name, chunk] of [['SRC/MU', l10], ['VZ/VA', l12], ['SA', l185], ['P4
 }
 
 const p2Assets = fs.readFileSync(path.join(root, 'src', 'p2_assets.js'), 'utf8');
-const assetsBlock = [l10, l12, l185, l312, p2Assets].join('\n');
+
+// Loja de músicas: embute os MP3 da pasta Assets para manter o index.html standalone
+const audioAssets = [
+  ['DEXTM', path.join(root, 'Assets', 'dexter-theme-8bit.mp3')],
+  ['TWDM', path.join(root, 'Assets', 'twd-theme.mp3')]
+].map(([name, file]) => 'const ' + name + '="data:audio/mpeg;base64,' + fs.readFileSync(file).toString('base64') + '";');
+
+const assetsBlock = [l10, l12, l185, l312, p2Assets, ...audioAssets].join('\n');
 const style = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 const jsFiles = ['engine.js', 'phases12.js', 'phase3.js', 'phase4.js', 'shop.js', 'net.js', 'main.js'];
 const scriptBlock = jsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n\n');

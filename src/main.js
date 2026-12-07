@@ -133,8 +133,8 @@ function resetSlotInventories() {
   SHOP_ST2 = { c: 500, ls: 0 };
   for (const iv of [INV, INV2]) {
     iv.bombs = iv.mag = iv.shot = iv.korg = iv.fac = 0;
-    iv.sg = { iz: 0, bb: 0 };
-    iv.sa = { iz: -1, bb: -1 };
+    iv.sg = { iz: 0, bb: 0, dx: 0, twd: 0 };
+    iv.sa = { iz: -1, bb: -1, dx: -1, twd: -1 };
     iv.eq = { mag: 1, shot: 1, fac: 1 };
   }
 }

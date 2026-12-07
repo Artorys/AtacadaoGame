@@ -16,8 +16,10 @@ const SHOP_IT = [
   ['ESPINGARDA', 600, p => { const iv = getINV(p); iv.shot = 1; iv.eq.shot = 1; }, p => getINV(p).shot, null, 'FASE 4', '3 tiros abertos + coronhada no botão K. Limpa o caminho na hora!'],
   ['FACÃO', 300, p => { const iv = getINV(p); iv.fac = 1; iv.eq.fac = 1; }, p => getINV(p).fac, null, 'FASE 4', 'Lâmina afiada para golpes corpo a corpo na tecla K sem gastar munição!'],
   ['KORG MINILOGUE', 350, p => getINV(p).korg++, null, null, 'TODAS', 'Meu sintetizador favorito: congela o tempo por 3 segundos!'],
-  ['MÚSICA: IZ US', 500, p => { const iv = getINV(p); iv.sg.iz = 1; iv.sa.iz = 4; }, p => getINV(p).sg.iz, cycTrack('iz'), 'MÚSICA', 'Faixa clássica direto dos meus arquivos. Toca nas fases escolhidas!'],
-  ['BLACKBOX LIFE REC.', 500, p => { const iv = getINV(p); iv.sg.bb = 1; iv.sa.bb = 4; }, p => getINV(p).sg.bb, cycTrack('bb'), 'MÚSICA', 'Batida eletrônica pesada para enfrentar o depósito com estilo!']
+  ['MÚSICA: IZ US', 500, p => { const iv = getINV(p); iv.sg.iz = 1; iv.sa.iz = 4; }, p => getINV(p).sg.iz, cycTrack('iz'), 'MÚSICA', 'Faixa clássica direto dos meus arquivos. Toca nas fases escolhidas!', 'iz'],
+  ['BLACKBOX LIFE REC.', 500, p => { const iv = getINV(p); iv.sg.bb = 1; iv.sa.bb = 4; }, p => getINV(p).sg.bb, cycTrack('bb'), 'MÚSICA', 'Batida eletrônica pesada para enfrentar o depósito com estilo!', 'bb'],
+  ['MÚSICA: DEXTER 8-BIT', 500, p => { const iv = getINV(p); iv.sg.dx = 1; iv.sa.dx = 4; }, p => getINV(p).sg.dx, cycTrack('dx'), 'MÚSICA', 'Tema sombrio em 8 bits para deixar o turno mais cirúrgico!', 'dx'],
+  ['MÚSICA: TWD THEME', 500, p => { const iv = getINV(p); iv.sg.twd = 1; iv.sa.twd = 4; }, p => getINV(p).sg.twd, cycTrack('twd'), 'MÚSICA', 'Clima de sobrevivência para encarar o depósito sem piscar!', 'twd']
 ];
 
 const SHOP_CAT = [
@@ -28,7 +30,9 @@ const SHOP_CAT = [
   { ic: 'mach', n: 'FACÃO', d: 'Corpo a corpo · K / ]' },
   { ic: 'korg', n: 'KORG', d: 'Para o tempo 3s · V / N' },
   { ic: 'note', pc: '#9b6bff', n: 'IZ US', d: 'Música · clique p/ fase' },
-  { ic: 'note', pc: '#35d6c0', n: 'BLACKBOX LIFE REC.', d: 'Música · clique p/ fase' }
+  { ic: 'note', pc: '#35d6c0', n: 'BLACKBOX LIFE REC.', d: 'Música · clique p/ fase' },
+  { ic: 'note', pc: '#e8433f', n: 'DEXTER 8-BIT', d: 'Música · clique p/ fase' },
+  { ic: 'note', pc: '#9bd46b', n: 'TWD THEME', d: 'Música · clique p/ fase' }
 ];
 
 const SHOP_IVL = [
@@ -38,7 +42,9 @@ const SHOP_IVL = [
   { k: 'bomb', n: 'BOMBAS', d: 'Tecla B (P1) / I (P2)', cnt: p => getINV(p).bombs, use: 'F3 / F4' },
   { k: 'korg', n: 'KORG', d: 'Tecla V (P1) / N (P2)', cnt: p => getINV(p).korg, use: 'TODAS' },
   { k: 'iz', ic: 'note', pc: '#9b6bff', n: 'IZ US', d: 'Música · clique p/ fase' },
-  { k: 'bb', ic: 'note', pc: '#35d6c0', n: 'BLACKBOX LIFE REC.', d: 'Música · clique p/ fase' }
+  { k: 'bb', ic: 'note', pc: '#35d6c0', n: 'BLACKBOX LIFE REC.', d: 'Música · clique p/ fase' },
+  { k: 'dx', ic: 'note', pc: '#e8433f', n: 'DEXTER 8-BIT', d: 'Música · clique p/ fase' },
+  { k: 'twd', ic: 'note', pc: '#9bd46b', n: 'TWD THEME', d: 'Música · clique p/ fase' }
 ];
 
 function cycTrack(k) {
@@ -98,9 +104,9 @@ function Tshop(s, X, Y, sz, col, al) {
   x.fillText(s, X, Y);
 }
 
-const shopN = () => shopTab ? 7 : 8;
+const shopN = () => shopTab ? SHOP_IVL.length : SHOP_IT.length;
 const shopKy = i => shopTab + '_' + i;
-const cardR = i => ({ x: 138 + (i % 2) * 170, y: 56 + (i >> 1) * 57, w: 164, h: 53 });
+const cardR = i => ({ x: 138 + (i % 2) * 170, y: 55 + (i >> 1) * 45, w: 164, h: 44 });
 const tabR = tb => tb ? { x: 222, y: 37, w: 104, h: 15 } : { x: 138, y: 37, w: 78, h: 15 };
 const pSwitchR = p => p ? { x: 382, y: 37, w: 42, h: 15 } : { x: 336, y: 37, w: 42, h: 15 };
 const startR = { x: 326, y: 289, w: 146, h: 24 };
@@ -171,7 +177,7 @@ function buyShopItem(idx, pIdx) {
   const tag = coop ? 'P' + (pIdx + 1) + ': ' : '';
   if (it[4] && it[3](pIdx)) {
     it[4](pIdx);
-    const tr = it[0].includes('IZ') ? 'iz' : 'bb';
+    const tr = it[7];
     shopMsg = tag + 'MÚSICA ' + SN_LABEL(getINV(pIdx).sa[tr]);
     shopMt = 90;
     shopFl[k] = 14;
@@ -235,7 +241,7 @@ function invShopAct(idx, pIdx) {
     shopMt = 90;
     beep(700, 0.05, 'square');
   } else {
-    const q = idx === 5 ? 'iz' : 'bb';
+    const q = SHOP_IVL[idx].k;
     if (iv.sg[q]) {
       cycTrack(q)(pIdx);
       shopMsg = tag + 'MÚSICA ' + SN_LABEL(iv.sa[q]);
@@ -287,7 +293,7 @@ function drawShopCard(i, sx, oy, al) {
     price = it[1];
     cnt = i === 0 || i === 1 ? iv.bombs : i === 5 ? iv.korg : 0;
     if (mus && own) {
-      btnL = SN_LABEL(iv.sa[i === 6 ? 'iz' : 'bb']);
+      btnL = SN_LABEL(iv.sa[it[7]]);
       btnF = '#1f8f86'; btnH = '#35d6c0'; btnC = '#fff';
       okmark = true; price = null; left = 'TROCAR FASE'; leftC = '#7dff9a';
     } else if (own) {
@@ -349,34 +355,34 @@ function drawShopCard(i, sx, oy, al) {
   r(X + 2, Y + 2, W - 4, 1, (s1 || s2) ? '#8a72c0' : '#4f4170');
 
   const bo = Math.round((s1 || s2) ? Math.sin(shopTM / 9) * 1 : 0);
-  r(X + 4, Y + 5, 26, 26, '#0b0710');
-  r(X + 5, Y + 6, 24, 24, lock ? '#1c1824' : '#1a1426');
+  r(X + 4, Y + 4, 24, 24, '#0b0710');
+  r(X + 5, Y + 5, 22, 22, lock ? '#1c1824' : '#1a1426');
   x.globalAlpha = al * (lock ? 0.5 : 1);
-  drawIconBM(ic, X + 5, Y + 6 + bo + (ic === 'mag' || ic === 'shot' || ic === 'note' ? 3 : 1), 2, pc);
+  drawIconBM(ic, X + 5, Y + 4 + bo + (ic === 'mag' || ic === 'shot' || ic === 'note' ? 3 : 1), 2, pc);
   x.globalAlpha = al;
 
-  if (lock) drawBM('lock', X + 21, Y + 22, 1);
-  else if (okmark) drawBM('check', X + 22, Y + 23, 1);
+  if (lock) drawBM('lock', X + 19, Y + 20, 1);
+  else if (okmark) drawBM('check', X + 20, Y + 21, 1);
 
-  Tshop(n, X + 35, Y + 13, 7.5, own && !shopTab && !SHOP_IT[i][4] ? '#c9ccd6' : '#fff');
-  if (cnt > 0) Tshop('x' + cnt, X + W - 6, Y + 13, 7.5, '#8fe4ff', 'right');
+  Tshop(n, X + 35, Y + 12, 7.5, own && !shopTab && !SHOP_IT[i][4] ? '#c9ccd6' : '#fff');
+  if (cnt > 0) Tshop('x' + cnt, X + W - 6, Y + 12, 7.5, '#8fe4ff', 'right');
   else if (badge) {
     const bw = badge.length * 4.5 + 6;
-    r(X + W - bw - 4, Y + 5, bw, 9, '#120c1e');
-    Tshop(badge, X + W - 7, Y + 12, 5.5, badge === 'TODAS' ? '#7dff9a' : badge === 'MÚSICA' ? '#35d6c0' : '#ffd23f', 'right');
+    r(X + W - bw - 4, Y + 4, bw, 9, '#120c1e');
+    Tshop(badge, X + W - 7, Y + 11, 5.5, badge === 'TODAS' ? '#7dff9a' : badge === 'MÚSICA' ? '#35d6c0' : '#ffd23f', 'right');
   }
 
-  const ls = wrapText(d, W - 42, 6.5);
-  ls.slice(0, 2).forEach((q, j) => Tshop(q, X + 35, Y + 22 + j * 8, 6.5, '#b9b0d4'));
+  const ls = wrapText(d, W - 42, 5.6);
+  ls.slice(0, 2).forEach((q, j) => Tshop(q, X + 35, Y + 21 + j * 7, 5.6, '#b9b0d4'));
 
-  const by = Y + Hh - 18, pr = shopPressT > 0 && shopPressI === i;
+  const by = Y + Hh - 14, pr = shopPressT > 0 && shopPressI === i;
   if (price !== null) {
-    drawBM('coin', X + 7, by + 2, 1);
-    Tshop(String(price), X + 18, by + 11, 8.5, lock ? '#ff6b6b' : '#ffd23f');
+    drawBM('coin', X + 7, by + 1, 1);
+    Tshop(String(price), X + 18, by + 10, 8.5, lock ? '#ff6b6b' : '#ffd23f');
   } else if (left) {
-    Tshop(left, X + 7, by + 10, 6.5, leftC);
+    Tshop(left, X + 7, by + 9, 6.5, leftC);
   }
-  btnShop(X + W - 76, by, 70, 13, btnL, btnF, btnH, btnC, pr, bic);
+  btnShop(X + W - 76, by, 70, 12, btnL, btnF, btnH, btnC, pr, bic);
 
   // Co-op selection tags P1 / P2
   if (coop && s1) {
@@ -546,7 +552,7 @@ function drawShop() {
   if (coop) {
     Tshop('P1: WASD+E · P2: SETAS+ENTER · R/TAB: ABA · ESC: COMEÇAR', 8, 297, 6.5, '#8fe4ff');
   } else {
-    const nit = (iv.mag ? 1 : 0) + (iv.shot ? 1 : 0) + (iv.fac ? 1 : 0) + (iv.sg.iz ? 1 : 0) + (iv.sg.bb ? 1 : 0) + (iv.bombs > 0 ? 1 : 0) + (iv.korg > 0 ? 1 : 0);
+    const nit = (iv.mag ? 1 : 0) + (iv.shot ? 1 : 0) + (iv.fac ? 1 : 0) + (iv.sg.iz ? 1 : 0) + (iv.sg.bb ? 1 : 0) + (iv.sg.dx ? 1 : 0) + (iv.sg.twd ? 1 : 0) + (iv.bombs > 0 ? 1 : 0) + (iv.korg > 0 ? 1 : 0);
     Tshop('MOCHILA: ' + nit + (nit === 1 ? ' ITEM' : ' ITENS') + ' · R: ABA · ESC: IR P/ FASE', 8, 297, 6.5, '#8fe4ff');
   }
   if (shopMt > 0) {

@@ -138,14 +138,14 @@ const saveCfg = () => {
 
 // ===== SAVE SLOTS & DUAL INVENTORIES / WALLETS =====
 function makeEmptyInv() {
-  const o = { bombs: 0, mag: 0, shot: 0, korg: 0, fac: 0, sg: { iz: 0, bb: 0 }, sa: { iz: -1, bb: -1 }, eq: { mag: 1, shot: 1, fac: 1 } };
+  const o = { bombs: 0, mag: 0, shot: 0, korg: 0, fac: 0, sg: { iz: 0, bb: 0, dx: 0, twd: 0 }, sa: { iz: -1, bb: -1, dx: -1, twd: -1 }, eq: { mag: 1, shot: 1, fac: 1 } };
   normalizeInvObj(o);
   return o;
 }
 function normalizeInvObj(obj, src) {
   if (src) Object.assign(obj, src);
-  obj.sg = Object.assign({ iz: 0, bb: 0 }, obj.sg);
-  obj.sa = Object.assign({ iz: -1, bb: -1 }, obj.sa);
+  obj.sg = Object.assign({ iz: 0, bb: 0, dx: 0, twd: 0 }, obj.sg);
+  obj.sa = Object.assign({ iz: -1, bb: -1, dx: -1, twd: -1 }, obj.sa);
   obj.eq = Object.assign({ mag: 1, shot: 1, fac: 1 }, obj.eq);
   for (const k of ['mag', 'shot', 'fac']) {
     Object.defineProperty(obj, 'e' + k, {
@@ -270,7 +270,7 @@ VD.src = VID;
 VD.playsInline = true;
 VD.preload = 'auto';
 
-const MS = { iz: new Audio(IZ), bb: new Audio(BBM) };
+const MS = { iz: new Audio(IZ), bb: new Audio(BBM), dx: new Audio(DEXTM), twd: new Audio(TWDM) };
 for (const k in MS) MS[k].loop = true;
 window.__ms = MS;
 let CUR_MS = null;
@@ -301,7 +301,7 @@ function musicStep() {
   const customStates = ['ready', 'play', 'clear', 'over', 'win', 'p4play', 'p4end', 'ending'];
   CUR_MS = null;
   if (customStates.includes(state) && !paused) {
-    for (const k of ['iz', 'bb']) {
+    for (const k of ['iz', 'bb', 'dx', 'twd']) {
       const p1On = INV.sg[k] && (INV.sa[k] == lv || INV.sa[k] == 4);
       const p2On = coop && INV2.sg[k] && (INV2.sa[k] == lv || INV2.sa[k] == 4);
       if (p1On || p2On) { CUR_MS = k; break; }
