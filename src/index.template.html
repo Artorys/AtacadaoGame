@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Herói da Reposição · Edição História</title>
+  <style>
+/* __STYLE__ */
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="c" width="960" height="640"></canvas>
+  </div>
+  <div id="net-ui">
+    <div id="net-host-box">
+      <span>SALA:</span>
+      <span id="net-room-code">-----</span>
+      <button id="net-copy-btn" type="button">Copiar Link de Convite</button>
+    </div>
+    <div id="net-join-box">
+      <span>Código da Sala:</span>
+      <input id="net-code-input" maxlength="8" placeholder="EX: A7K2M">
+      <button id="net-join-btn" type="button">Conectar</button>
+    </div>
+    <button id="net-cancel-btn" type="button" style="background:#5a1f24">Cancelar</button>
+  </div>
+  <div id="pad">
+    <button data-k="KeyA">◀</button>
+    <button data-k="KeyD">▶</button>
+    <button data-k="KeyW">▲ Pular/Cima</button>
+    <button data-k="KeyS">▼ Agachar/Baixo</button>
+    <button data-k="ShiftLeft">Correr/Esquiva</button>
+    <button data-k="KeyE">Pegar/Repor</button>
+    <button data-k="KeyJ">Atacar/Atirar</button>
+    <button data-k="KeyK">Facão/Golpe</button>
+    <button data-k="KeyB">Bomba</button>
+    <button data-k="KeyV">KORG</button>
+    <button data-k="KeyQ">Água</button>
+    <button data-k="KeyF">Agilidade</button>
+    <button data-k="KeyT">Forró</button>
+    <button data-k="KeyR">Trocar/Aba</button>
+    <button data-k="KeyM">Som</button>
+    <button data-k="FS">Tela cheia</button>
+    <button data-k="Enter">OK</button>
+    <button data-k="Escape">Menu/Voltar</button>
+  </div>
+  <div class="controls-info">
+    <strong>Jogador 1 (1P ou Co-op):</strong> WASD mover · Shift Esq. correr/esquiva · E pegar/repor/reviver · R trocar caixa/aba · J atirar/bipar · K facão/golpe · B bomba · V KORG · Q água · F agilidade · T forró<br>
+    <strong>Jogador 2 (Co-op):</strong> Setas mover · Shift/Ctrl Dir. ou 0 correr/esquiva · . ou Enter pegar/repor/reviver · , trocar caixa · ; / L / Numpad3 atirar · ] golpe · I bomba · N KORG · U água · O agilidade · Y forró (ou Controle USB 2!)<br>
+    <strong>Geral:</strong> P pausa · M som · G tela cheia · Mouse (P1): esq. ataca/mira · dir. pega/golpe · roda troca caixa
+    <span class="disclaimer">Projeto de fã, não oficial e sem vínculo com a marca.</span>
+  </div>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+/* __ASSETS__ */
+/* __SCRIPT__ */
+  </script>
+</body>
+</html>

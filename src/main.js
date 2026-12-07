@@ -1,0 +1,617 @@
+'use strict';
+
+let korgFxT = 0;
+
+function toMenu() {
+  if (typeof netClose === 'function' && netRole) netClose();
+  state = 'title';
+  sel = 0;
+  sub = false;
+  paused = false;
+  clearRadio();
+  try { VD.pause(); } catch (e) {}
+}
+
+function enterChapterFlow() {
+  chapT = 0;
+  state = 'chapter';
+  SFX.mm();
+}
+
+function openShop(awardCoins = true) {
+  let earned = 0;
+  if (awardCoins) {
+    const delta = Math.max(0, Math.floor((score - SHOP_ST.ls) / 6));
+    const phaseBonus = lv > 0 ? lv * 100 : 0;
+    earned = delta + phaseBonus;
+    SHOP_ST.c += earned;
+    SHOP_ST.ls = score;
+    if (coop) {
+      SHOP_ST2.c += earned;
+      SHOP_ST2.ls = score;
+    }
+    persistShop();
+  }
+  window.__fz = 0;
+  shopReset(earned);
+  if (!seenShopCut) {
+    seenShopCut = true;
+    state = 'shopcut';
+    VD.currentTime = 0;
+    VD.muted = !sound;
+    VD.volume = sound ? Math.min(1, vol / 10) : 0;
+    VD.play().catch(() => {});
+  } else {
+    state = 'shop';
+  }
+}
+
+function launchCurrentPhase(withCut = true) {
+  takePhaseSnapshot();
+  M2.playActive = false;
+  window.__fz = 0;
+  save({ lv, score });
+  if (lv === 0 || lv === 1) {
+    initPhase12();
+    state = 'ready';
+  } else if (lv === 2) {
+    init3();
+    if (withCut && !cutDone) {
+      state = 'cut';
+      cutI = 0; cutT = 0;
+      cutSfx(0);
+    } else state = 'ready';
+  } else {
+    init4();
+    if (withCut && !p4CutDone) {
+      state = 'p4cut';
+      cutI = 0; cutT = 0;
+      P4CS[0] && P4CS[0]();
+    } else state = 'ready';
+  }
+}
+
+function stepMenu(once) {
+  const n = sub ? 6 : 6;
+  let ov = false;
+  if (M2.on) {
+    const topY = sub ? 166 : 164, stepY = sub ? 14 : 15;
+    const i = Math.floor((M2.y - 20 - topY + 11) / stepY);
+    if (M2.x > (sub ? 40 : 48) && M2.x < (sub ? 250 : 232) && i >= 0 && i < n) {
+      ov = true;
+      if (M2.moved && i !== sel) { sel = i; SFX.mm(); }
+    }
+  }
+  if (once('KeyW', 'ArrowUp')) { sel = (sel + n - 1) % n; SFX.mm(); }
+  if (once('KeyS', 'ArrowDown')) { sel = (sel + 1) % n; SFX.mm(); }
+
+  const side = (once('KeyD', 'ArrowRight') ? 1 : 0) - (once('KeyA', 'ArrowLeft') ? 1 : 0);
+  const ok = once('Enter', 'Space', 'KeyE') || (M2.l && ov);
+  const back = once('Escape') || M2.r;
+
+  if (sub) {
+    const ch = side || (ok ? 1 : 0);
+    if (sel === 0 && ch) { sound = !sound; SFX.tg(); }
+    else if (sel === 1 && ch) { vol = (vol + ch + 11) % 11; goAudio(); SFX.mm(); }
+    else if (sel === 2 && ch) { diff = (diff + ch + 5) % 5; SFX.tg(); }
+    else if (sel === 3 && ch) { mode = (mode + ch + 3) % 3; SFX.tg(); }
+    else if (sel === 4 && ch) { toggleFS(); SFX.tg(); }
+    else if (back || (sel === 5 && ok)) { sub = false; sel = 4; SFX.bk(); saveCfg(); }
+    return;
+  }
+
+  if (!ok) return;
+  jingle([660, 990], 'square');
+  if (sel === 0 || sel === 1) {
+    coop = sel === 1;
+    slotMode = 'new';
+    state = 'slots';
+    sS = Math.max(0, curSlot);
+    slotConfirm = -1;
+  } else if (sel === 2) {
+    state = 'online';
+    netLobbyMode = 0;
+    sel = 0;
+    netErr = '';
+  } else if (sel === 3) {
+    if (SL.some(Boolean) || saved) {
+      slotMode = 'load';
+      state = 'slots';
+      sS = Math.max(0, curSlot);
+      slotConfirm = -1;
+    } else beep(150, 0.2, 'sawtooth');
+  } else if (sel === 4) {
+    sub = true;
+    sel = 0;
+  } else {
+    state = 'exit';
+  }
+}
+
+function resetSlotInventories() {
+  SHOP_ST = { c: 500, ls: 0 };
+  SHOP_ST2 = { c: 500, ls: 0 };
+  for (const iv of [INV, INV2]) {
+    iv.bombs = iv.mag = iv.shot = iv.korg = iv.fac = 0;
+    iv.sg = { iz: 0, bb: 0 };
+    iv.sa = { iz: -1, bb: -1 };
+    iv.eq = { mag: 1, shot: 1, fac: 1 };
+  }
+}
+
+function stepSlots(once) {
+  let ov = -1;
+  if (M2.on) {
+    const i = Math.floor((M2.y - 92) / 38);
+    if (M2.x > 50 && M2.x < 430 && i >= 0 && i < 4) {
+      ov = i;
+      if (M2.moved && i !== sS) { sS = i; slotConfirm = -1; SFX.mm(); }
+    }
+  }
+  if (once('KeyW', 'ArrowUp')) { sS = (sS + 3) % 4; slotConfirm = -1; SFX.mm(); }
+  if (once('KeyS', 'ArrowDown')) { sS = (sS + 1) % 4; slotConfirm = -1; SFX.mm(); }
+  if (once('KeyR', 'Tab') && slotMode === 'load') { coop = !coop; SFX.tg(); }
+  if (once('Escape') || M2.r) { state = 'title'; SFX.bk(); return; }
+
+  if (once('KeyX', 'Delete') && SL[sS]) {
+    if (slotConfirm === sS + 10) {
+      SL[sS] = null; persistSlots(); slotConfirm = -1; SFX.bk();
+      if (curSlot === sS) curSlot = -1;
+    } else slotConfirm = sS + 10;
+  } else if (once('Enter', 'Space', 'KeyE') || (M2.l && ov === sS)) {
+    if (slotMode === 'load') {
+      const s = SL[sS];
+      if (!s) beep(150, 0.2, 'sawtooth');
+      else {
+        curSlot = sS;
+        lv = clamp(s.lv | 0, 0, LV.length - 1);
+        score = s.score || 0;
+        if (s.diff != null) diff = s.diff;
+        if (s.coop != null) coop = !!s.coop;
+        resetSlotInventories();
+        if (s.ST) SHOP_ST = { ...s.ST };
+        else SHOP_ST = { c: 500, ls: score };
+        if (s.INV) normalizeInvObj(INV, s.INV);
+        if (s.ST2) SHOP_ST2 = { ...s.ST2 };
+        else SHOP_ST2 = { c: 500, ls: score };
+        if (s.INV2) normalizeInvObj(INV2, s.INV2);
+        cutDone = lv > 2;
+        p4CutDone = false;
+        slotConfirm = -1;
+        enterChapterFlow();
+      }
+    } else if (SL[sS] && slotConfirm !== sS) {
+      slotConfirm = sS;
+      beep(300, 0.1);
+    } else {
+      curSlot = sS;
+      SL[sS] = null;
+      lv = 0; score = 0;
+      resetSlotInventories();
+      cutDone = false; p4CutDone = false; seenShopCut = false;
+      persistSlots();
+      persistShop();
+      slotConfirm = -1;
+      enterChapterFlow();
+    }
+  }
+}
+
+function stepEnding(once) {
+  endSeqT++;
+  if (once('Escape') || M2.r) { toMenu(); return; }
+  if (endSeqT > 30 && (once('Enter', 'Space', 'KeyE') || M2.l)) {
+    if (endPage < 2) { endPage++; endSeqT = 0; SFX.mm(); }
+    else toMenu();
+  }
+}
+
+function drawSlots() {
+  x.setTransform(2, 0, 0, 2, 0, 0);
+  x.imageSmoothingEnabled = false;
+  r(0, 0, 480, 320, '#14121c');
+  txt(slotMode === 'new' ? (coop ? 'NOVO JOGO 2P (CO-OP): ESCOLHA O SLOT' : 'NOVO JOGO 1P: ESCOLHA O SLOT') : 'CONTINUAR: ESCOLHA O SLOT', 240, 44, 12.5, '#ffd23f');
+  if (slotMode === 'load') txt('R / TAB: alternar modo (' + (coop ? '2P CO-OP' : '1P SOLO') + ')', 240, 64, 8, '#4ff0d0');
+  for (let i = 0; i < 4; i++) {
+    const y = 92 + i * 38, s = SL[i], o = i === sS;
+    r(50, y, 380, 32, o ? '#2a3470' : '#1b2145');
+    r(50, y, 380, 2, o ? '#f47b20' : '#0b0710');
+    const modeTag = s ? (s.coop ? ' · 2P' : ' · 1P') : '';
+    txt('SLOT ' + (i + 1) + modeTag, 62, y + 13, 10, o ? '#ffd23f' : '#fff', 'left');
+    const lvIdx = s ? clamp(s.lv | 0, 0, LV.length - 1) : 0;
+    const chName = s ? 'CAP.' + (lvIdx + 1) + ' (' + LV[lvIdx].short + ') · ' + (s.score || 0).toLocaleString('pt-BR') + ' pts · ' + DIF[s.diff != null ? s.diff : 1] : '— VAZIO —';
+    txt(chName, 62, y + 27, 8, s ? '#9fe870' : '#6b7194', 'left');
+    if (s && s.ts) {
+      const d = new Date(s.ts);
+      txt(d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), 420, y + 13, 7.5, '#9fb0d8', 'right');
+    }
+    if (slotConfirm === i) txt('ENTER: SOBRESCREVER', 420, y + 27, 8, '#ff6b6b', 'right');
+    if (slotConfirm === i + 10) txt('X: APAGAR MESMO?', 420, y + 27, 8, '#ff6b6b', 'right');
+  }
+  txt('W/S: escolher · ENTER: selecionar · X: apagar · ESC: voltar', 240, 310, 8, '#9fb0d8');
+}
+
+function drawMenu() {
+  const MO = ['AUTO', 'TECLADO+MOUSE', 'CONTROLE'];
+  if (sub) {
+    r(40, 148, 210, 100, '#14121c');
+    r(42, 150, 206, 96, '#1b2145');
+  } else {
+    r(48, 149, 186, 104, '#14121c');
+    r(50, 151, 182, 100, '#1b2145');
+  }
+  const hasAnySave = SL.some(Boolean) || !!saved;
+  const l = sub
+    ? ['SOM: ' + (sound ? 'SIM' : 'NÃO'), 'VOLUME: ' + '|'.repeat(vol) + '.'.repeat(10 - vol), 'NÍVEL: ' + DIF[diff], 'JOGAR COM: ' + MO[mode], 'TELA CHEIA: ' + (isFS() ? 'SIM' : 'NÃO'), 'VOLTAR']
+    : ['1 JOGADOR', '2P CO-OP LOCAL', 'MULTIPLAYER ONLINE', 'CONTINUAR', 'OPÇÕES', 'SAIR'];
+  l.forEach((q, i) => {
+    const y = (sub ? 166 : 164) + i * (sub ? 14 : 15), fs = sub ? 10 : 10;
+    const col = !sub && i === 3 && !hasAnySave ? '#6b7194' : i === sel ? '#ffd23f' : (!sub && i === 2 ? '#4ff0d0' : '#fff');
+    txt(q, sub ? 60 : 72, y, fs, col, 'left');
+    if (i === sel) txt('➜', (sub ? 46 : 58) + (t % 30 < 15 ? 1 : 0), y, fs, '#f47b20', 'left');
+  });
+}
+
+function drawCutscene(arr, totalFrames, maxT, label) {
+  r(0, 0, 480, 320, '#05070e');
+  const im = arr[Math.min(cutI, arr.length - 1)];
+  if (im && im.width) {
+    x.save();
+    x.imageSmoothingEnabled = true;
+    const zoom = 1 + Math.min(0.03, cutT / maxT * 0.03);
+    const dw = label === 'CAPÍTULO 4' ? 360 : 432;
+    const dh = label === 'CAPÍTULO 4' ? 270 : 306;
+    const dx = (480 - dw * zoom) / 2;
+    const dy = (302 - dh * zoom) / 2;
+    x.globalAlpha = Math.min(1, cutT / 14);
+    x.drawImage(im, dx, dy, dw * zoom, dh * zoom);
+    x.restore();
+  }
+  r(0, 0, 480, 18, 'rgba(8,10,20,0.82)');
+  txt(label + ' · CENA ' + (cutI + 1) + '/' + totalFrames, 12, 12, 8, '#8fe4ff', 'left');
+  txt(D() === 'pad' ? 'A: próxima · B: pular' : 'ENTER / CLIQUE: próxima · ESC: pular', 468, 12, 8, '#ffd23f', 'right');
+  r(0, 315, 480, 5, '#141b2e');
+  r(0, 315, Math.round(480 * clamp(cutT / maxT, 0, 1)), 5, '#f47b20');
+}
+
+function drawEnding() {
+  r(0, 0, 480, 320, '#070a14');
+  for (let i = 0; i < 18; i++) {
+    const px = (i * 97 + t * (0.4 + (i % 3) * 0.2)) % 480;
+    const py = 20 + ((i * 61 + Math.sin(t / 15 + i) * 14 + 260) % 260);
+    r(px, py, 2, 2, i % 3 === 0 ? '#ffd23f' : i % 3 === 1 ? '#7dff9a' : '#8fe4ff');
+  }
+  r(0, 26, 480, 3, '#1d6b3a'); r(0, 29, 480, 2, '#f47b20');
+  r(0, 286, 480, 2, '#f47b20'); r(0, 288, 480, 3, '#1d6b3a');
+
+  if (endPage === 0) {
+    txt('EPÍLOGO · FUGA DO DEPÓSITO', 240, 58, 14, '#ff9f43');
+    r(40, 74, 400, 128, '#11162a'); r(41, 75, 398, 126, '#2a355c'); r(42, 76, 396, 124, '#151c33');
+    spr(A('win', 12), coop ? 150 : 185, 192, 0, false);
+    if (coop && I2.win) sprP2(A2('win', 12), 235, 192, false);
+    const sxWin = I.sx[13];
+    if (sxWin && sxWin.width) put(sxWin, coop ? 320 : 295, 192, 92, true);
+    const story = 'BOOOOM! As três cargas de C4 explodiram o núcleo da Fonte! O depósito desabou e o amanhecer trouxe paz ao Atacadão.';
+    wrapText(story, 370, 9).forEach((ln, i) => txt(ln, 240, 224 + i * 14, 9, '#eef3ff'));
+  } else if (endPage === 1) {
+    txt('RELATÓRIO FINAL DA MISSÃO', 240, 58, 14, '#7dff9a');
+    r(54, 74, 372, 174, '#0b0e18'); r(55, 75, 370, 172, '#f47b20'); r(56, 76, 368, 170, '#141b2e');
+    const rank = score >= 12000 ? 'S' : score >= 8000 ? 'A' : score >= 5000 ? 'B' : 'C';
+    const rankCol = rank === 'S' ? '#ffd23f' : rank === 'A' ? '#7dff9a' : rank === 'B' ? '#8fe4ff' : '#ff9f43';
+    txt('RANK FINAL', 345, 114, 9, '#9fb0d8');
+    txt(rank, 345, 172, 54, rankCol);
+    txt('PONTUAÇÃO: ' + score.toLocaleString('pt-BR'), 76, 112, 10, '#ffd23f', 'left');
+    txt('MODO: ' + (coop ? '2 JOGADORES CO-OP' : '1 JOGADOR'), 76, 132, 9, '#7dff9a', 'left');
+    txt('DIFICULDADE: ' + DIF[diff], 76, 152, 9, '#eef3ff', 'left');
+    txt('MOEDAS P1: ' + SHOP_ST.c + (coop ? ' · P2: ' + SHOP_ST2.c : ''), 76, 172, 9, '#8fe4ff', 'left');
+    txt('SUPERVISOR: "Até que enfim... ótimo turno!"', 240, 220, 8.5, '#ffe9b0');
+  } else {
+    txt('HERÓI DA REPOSIÇÃO', 240, 74, 18, '#ffd23f');
+    txt('OBRIGADO POR JOGAR!', 240, 104, 12, '#7dff9a');
+    txt('Uma aventura 8-bit de ação, reposição e sobrevivência.', 240, 136, 9, '#eef3ff');
+    txt('Personagens: Repositor 1 · Repositor 2 · Supervisor · Xerife · Richard', 240, 160, 8, '#8fe4ff');
+    txt('Trilha & Easter Eggs: Loja do Richard & Korg Minilogue', 240, 182, 8.5, '#b9b0d4');
+    txt('Projeto de fã · Todos os 4 capítulos concluídos!', 240, 214, 9, '#ffd23f');
+    spr(A('dance', 7), coop ? 205 : 240, 276, 3, false);
+    if (coop && I2.win) sprP2(A2('win', 10), 275, 276, false);
+  }
+  txt(endPage < 2 ? 'ENTER / CLIQUE: continuar' : 'ENTER / CLIQUE: voltar ao menu', 240, 306, 9, '#ffd23f');
+}
+
+function triggerKorg(pIdx) {
+  const iv = getINV(pIdx);
+  if (iv.korg <= 0 || window.__fz > 0) return;
+  iv.korg--;
+  window.__fz = 180;
+  korgFxT = 28;
+  persistShop();
+  SFXK.currentTime = 0;
+  SFXK.volume = sound ? Math.min(1, vol / 10) : 0;
+  SFXK.play().catch(() => {});
+  pop('KORG P' + (pIdx + 1) + '! TEMPO CONGELADO!', 240, 76, '#9fe7ff');
+}
+
+function step() {
+  poll();
+  const p = n => keys[n] && !prev[n];
+  const any = (...a) => a.some(n => keys[n]);
+  const once = (...a) => a.some(p);
+  const prevState = state;
+  const done = () => {
+    prev = { ...keys }; prev2 = { ...keys2 }; M2.l = M2.r = 0; M2.moved = 0; pu = {};
+    if (netRole === 'host') netSendState(prevState !== state);
+  };
+
+  t++;
+  if (once('KeyM')) { sound = !sound; saveCfg(); }
+  musicStep();
+
+  if (netRole === 'guest' && netConnected) {
+    netSendInput();
+    if (once('Escape')) toMenu();
+    return done();
+  }
+
+  if (fadeTarget > fadeAlpha) {
+    fadeAlpha = Math.min(1, fadeAlpha + fadeSpeed);
+    if (fadeAlpha >= 1 && fadeCb) { const cb = fadeCb; fadeCb = null; fadeTarget = 0; cb(); }
+    return done();
+  } else if (fadeAlpha > 0) {
+    fadeAlpha = Math.max(0, fadeAlpha - fadeSpeed);
+  }
+
+  if (state === 'title') { stepMenu(once); return done(); }
+  if (state === 'online') { stepOnlineLobby(once); return done(); }
+  if (state === 'slots') { stepSlots(once); return done(); }
+  if (state === 'exit') { if (once('Enter', 'Space', 'KeyE', 'Escape') || M2.l || M2.r) toMenu(); return done(); }
+
+  if (state === 'chapter') {
+    chapT++;
+    if (once('Enter', 'Space', 'KeyE', 'Escape') || M2.l || M2.r) openShop(lv > 0);
+    return done();
+  }
+
+  if (state === 'shopcut') {
+    const sk = once('Enter', 'Space', 'Escape') || M2.l || VD.ended;
+    if (sk) { try { VD.pause(); } catch (e) {} state = 'shop'; shopReset(shopEarned); }
+    return done();
+  }
+
+  if (state === 'shop') { stepShop(once); return done(); }
+
+  if (state === 'cut') {
+    cutT++;
+    const nx = cutT > 20 && (once('Enter', 'Space', 'KeyE') || M2.l);
+    const sk = once('Escape', 'KeyP') || M2.r;
+    if (sk || nx || cutT > 190) {
+      if (sk || cutI >= I.cut.length - 1) { cutDone = true; state = 'ready'; wait = 100; SFX.mm(); }
+      else { cutI++; cutT = 0; cutSfx(cutI); }
+    }
+    return done();
+  }
+
+  if (state === 'p4cut') {
+    cutT++;
+    const nx = cutT > 20 && (once('Enter', 'Space', 'KeyE') || M2.l);
+    const sk = once('Escape', 'KeyP') || M2.r;
+    if (sk || nx || cutT > 310) {
+      if (sk || cutI >= P4C_IMG.length - 1) { p4CutDone = true; state = 'ready'; wait = 100; SFX.mm(); }
+      else { cutI++; cutT = 0; P4CS[cutI] && P4CS[cutI](); }
+    }
+    return done();
+  }
+
+  if (state === 'ending') { stepEnding(once); return done(); }
+
+  if (state === 'over' || state === 'clear') {
+    endT++;
+    if (once('Escape') || M2.r) toMenu();
+    else if (state === 'over' && kb.KeyL && !prev._kl) { restorePhaseSnapshot(); openShop(false); }
+    else if (endT > 30 && (once('Enter', 'Space', 'KeyE') || M2.l)) {
+      if (state === 'clear') { lv++; enterChapterFlow(); }
+      else { restorePhaseSnapshot(); launchCurrentPhase(false); }
+    }
+    prev._kl = !!kb.KeyL;
+    return done();
+  }
+
+  if (paused && (M2.l || M2.r)) {
+    if (M2.l) paused = false; else toMenu();
+    return done();
+  }
+  if (once('KeyP')) { paused = !paused; SFX.tg(); }
+  if (once('Escape')) { if (paused) toMenu(); else paused = true; return done(); }
+  if (paused) return done();
+
+  shake *= 0.85;
+  if (S && S.st > 0) S.st--;
+  if (flash > 0) flash--;
+
+  if (state === 'ready') {
+    if (--wait <= 0) { state = 'play'; jingle([659, 880], 'square'); }
+    return done();
+  }
+
+  if (state === 'play') {
+    if (once('KeyV')) triggerKorg(0);
+    if (coop && makePlayerInput(1).once('KeyV')) triggerKorg(1);
+  }
+  if (window.__fz > 0) window.__fz--;
+  if (korgFxT > 0) korgFxT--;
+
+  stepRadio();
+
+  if (lv < 2) step12();
+  else if (lv === 2) step3();
+  else step4();
+
+  return done();
+}
+
+function draw() {
+  x.setTransform(2, 0, 0, 2, 0, 0);
+  x.imageSmoothingEnabled = false;
+
+  if (state === 'title') {
+    r(0, 0, 480, 320, '#0d1020');
+    x.save();
+    x.translate(0, 20);
+    x.imageSmoothingEnabled = true;
+    if (I.title[0].width) x.drawImage(I.title[0], 59, 0, 362, 270);
+    x.imageSmoothingEnabled = false;
+    r(59, 244, 362, 26, '#0d1020');
+    drawMenu();
+    txt(
+      D() === 'pad'
+        ? (sub ? '↕ ESCOLHER · ◀▶ MUDAR · B VOLTA' : '↕ ESCOLHER · A: OK')
+        : (sub ? 'W/S: ESCOLHER · A/D: MUDAR · MOUSE' : 'W/S/MOUSE: ESCOLHER · ENTER/CLIQUE: OK'),
+      240, 260, 10, '#4ff0d0'
+    );
+    if (sub) txt(gp ? 'CONTROLE: ' + gp.id.slice(0, 30) : 'NENHUM CONTROLE DETECTADO', 240, 271, 7, gp ? '#7dff9a' : '#ff8a75');
+    if (!ac || ac.state !== 'running') txt('CLIQUE OU TECLE PARA ATIVAR O SOM', 240, 12, 8, '#ffd23f');
+    txt('PROJETO DE FÃ · EDIÇÃO HISTÓRIA & CO-OP 2P', 240, 280, 8);
+    x.restore();
+  } else if (state === 'online') {
+    drawOnlineLobby();
+  } else if (state === 'slots') {
+    drawSlots();
+  } else if (state === 'exit') {
+    r(0, 0, 480, 320, '#0d1020');
+    txt('OBRIGADO POR JOGAR!', 240, 150, 20, '#ffd23f');
+    txt('Feche a aba ou aperte ENTER para voltar', 240, 180, 11);
+  } else if (state === 'chapter') {
+    drawChapterCard();
+  } else if (state === 'shopcut') {
+    r(0, 0, 480, 320, '#0d1020');
+    x.imageSmoothingEnabled = true;
+    if (VD.videoWidth) x.drawImage(VD, 0, 27, 480, 266);
+    x.imageSmoothingEnabled = false;
+    txt('LOJA DO RICHARD · ENTER / CLIQUE: pular', 240, 312, 8, '#ffd23f');
+  } else if (state === 'shop') {
+    drawShop();
+  } else if (state === 'cut') {
+    drawCutscene(I.cut, I.cut.length, 190, 'CAPÍTULO 3');
+  } else if (state === 'p4cut') {
+    drawCutscene(P4C_IMG, P4C_IMG.length, 310, 'CAPÍTULO 4');
+  } else if (state === 'ending') {
+    drawEnding();
+  } else {
+    if (lv < 2) draw12();
+    else if (lv === 2) draw3();
+    else draw4();
+
+    if (window.__fz > 0 || korgFxT > 0) {
+      if (window.__fz > 0) {
+        x.fillStyle = 'rgba(40,110,255,.16)';
+        x.fillRect(0, 0, 480, 320);
+        txt('KORG TEMPO: ' + (window.__fz / 60).toFixed(2) + 's', 240, 62, 13, '#9fe7ff');
+      }
+      if (korgFxT > 0) {
+        const f = SP['fx' + (1 + Math.floor((28 - korgFxT) / 10) % 3)];
+        if (f && f.width) {
+          x.globalAlpha = Math.min(1, korgFxT / 10);
+          x.drawImage(f, 240 - f.width / 2, 160 - f.height / 2);
+          x.globalAlpha = 1;
+        }
+      }
+    }
+  }
+
+  if (toast > 0) { toast--; txt(toastT, 240, 12, 9, '#4ff0d0'); }
+  if (fadeAlpha > 0) { x.fillStyle = 'rgba(0,0,0,' + fadeAlpha + ')'; x.fillRect(0, 0, 480, 320); }
+}
+
+// ===== EVENT LISTENERS =====
+const pl2 = () => (state === 'play' || state === 'ready') && !paused;
+const cp = e => {
+  const q = c.getBoundingClientRect(), k = Math.min(q.width / 480, q.height / 320);
+  return [(e.clientX - q.left - (q.width - 480 * k) / 2) / k, (e.clientY - q.top - (q.height - 320 * k) / 2) / k];
+};
+
+c.addEventListener('mousemove', e => {
+  if (mode === 2 && gp) return;
+  [M2.x, M2.y] = cp(e);
+  M2.on = 1; M2.moved = 1; dev = 'kb';
+  if (state === 'play') M2.playActive = true;
+  c.style.cursor = pl2() ? 'crosshair' : 'pointer';
+});
+
+c.addEventListener('mousedown', e => {
+  e.preventDefault();
+  goAudio();
+  if (mode === 2 && gp) return;
+  dev = 'kb';
+  [M2.x, M2.y] = cp(e);
+  const b = e.button;
+  if (pl2()) {
+    if (M2.y < OY && lv < 2 && !coop) {
+      if (state !== 'play') return;
+      const i = Math.floor((M2.x - 214) / 16.5);
+      if (i >= 0 && i < 3 && inv[i] !== undefined) { H.sel_i = sel_i = i; SFX.mm(); }
+      else if (i === 3) pu.KeyQ = 1;
+      else if (i === 4) pu.KeyF = 1;
+      else if (i === 5) pu.KeyJ = 1;
+      return;
+    }
+    if (state === 'play') M2.playActive = true;
+    if (b === 0) ms.KeyJ = 1;
+    else if (b === 2) { if (lv === 3) M2.r = 1; else ms.KeyE = 1; }
+    else if (b === 3) ms.KeyQ = 1;
+    else if (b === 4) ms.KeyF = 1;
+  } else {
+    if (b === 0) M2.l = 1;
+    else if (b === 2) M2.r = 1;
+  }
+});
+
+addEventListener('mouseup', () => { ms = {}; });
+c.addEventListener('contextmenu', e => e.preventDefault());
+c.addEventListener('wheel', e => {
+  e.preventDefault(); goAudio();
+  if (mode === 2 && gp) return;
+  pu.KeyR = 1;
+}, { passive: false });
+
+addEventListener('gamepadconnected', e => {
+  toast = 200;
+  toastT = 'CONTROLE CONECTADO: ' + e.gamepad.id.slice(0, 24);
+  goAudio();
+});
+addEventListener('gamepaddisconnected', () => {
+  toast = 200;
+  toastT = 'CONTROLE DESCONECTADO';
+  if (state === 'play') paused = true;
+});
+
+addEventListener('keydown', e => {
+  if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  goAudio();
+  dev = 'kb';
+  if (e.code === 'KeyG' && !e.repeat) toggleFS();
+  if (e.code === 'KeyJ' && !ms.KeyJ) M2.playActive = false;
+  kb[e.code] = true;
+});
+addEventListener('keyup', e => { kb[e.code] = false; });
+addEventListener('blur', () => { kb = {}; ms = {}; });
+
+document.querySelectorAll('#pad button').forEach(b => {
+  const k = b.dataset.k;
+  b.onpointerdown = e => {
+    e.preventDefault(); goAudio();
+    if (k === 'FS') { toggleFS(); return; }
+    if (k === 'KeyM') { sound = !sound; saveCfg(); return; }
+    tc[k] = true;
+  };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = () => { tc[k] = false; };
+  b.oncontextmenu = e => e.preventDefault();
+});
+
+if (typeof initNetDomHandlers === 'function') initNetDomHandlers();
+let lastTime = performance.now(), acc = 0;
+requestAnimationFrame(function loop(now) {
+  acc += Math.min(100, now - lastTime);
+  lastTime = now;
+  while (acc >= 1000 / 60) { step(); acc -= 1000 / 60; }
+  draw();
+  requestAnimationFrame(loop);
+});
