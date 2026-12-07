@@ -109,10 +109,11 @@ function Tshop(s, X, Y, sz, col, al) {
 
 const shopN = () => shopTab ? SHOP_IVL.length : SHOP_IT.length;
 const shopKy = i => shopTab + '_' + i;
-const cardR = i => coop
+const shopTwoP = () => (typeof coop !== 'undefined' && coop && !(typeof netRole !== 'undefined' && netRole));
+const cardR = i => shopTwoP()
   ? ({ x: 126 + (i % 2) * 116, y: 55 + (i >> 1) * 45, w: 112, h: 44 })
   : ({ x: 138 + (i % 2) * 170, y: 55 + (i >> 1) * 45, w: 164, h: 44 });
-const tabR = tb => coop
+const tabR = tb => shopTwoP()
   ? (tb ? { x: 210, y: 37, w: 86, h: 15 } : { x: 126, y: 37, w: 78, h: 15 })
   : (tb ? { x: 222, y: 37, w: 104, h: 15 } : { x: 138, y: 37, w: 78, h: 15 });
 const pSwitchR = p => p ? { x: 382, y: 37, w: 42, h: 15 } : { x: 336, y: 37, w: 42, h: 15 };
@@ -286,8 +287,12 @@ function pnlShop(X, Y, w, h, fill, bord) {
 
 function drawShopCard(i, sx, oy, al) {
   const R = cardR(i), X = R.x + sx, Y = R.y + oy, W = R.w, Hh = R.h;
-  const s1 = shopSel === i, s2 = coop && shopSel2 === i;
-  const buyer = coop ? activeMouseBuyer : 0;
+  const twoP = shopTwoP();
+  const online = (typeof netRole !== 'undefined' && !!netRole);
+  const me = (typeof netRole !== 'undefined' && netRole === 'guest') ? 1 : 0;
+  const s1 = online ? (!me && shopSel === i) : (shopSel === i);
+  const s2 = online ? (me === 1 && shopSel === i) : (twoP && shopSel2 === i);
+  const buyer = online ? me : (coop ? activeMouseBuyer : 0);
   const iv = getINV(buyer), st = getST(buyer);
   const k = shopKy(i), pu = 0.5 + 0.5 * Math.sin(shopTM / 7);
   let n, d, ic, pc, btnL, btnF, btnH, btnC, bic, price = null, cnt = 0, left = null, leftC = '#fff', own = false, lock = false, okmark = false, badge = '';

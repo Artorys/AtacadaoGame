@@ -187,6 +187,42 @@ let SHOP_ST = { c: 500, ls: 0 };
 let SHOP_ST2 = { c: 500, ls: 0 };
 const getST = pIdx => pIdx === 1 ? SHOP_ST2 : SHOP_ST;
 
+let PID = '';
+try { PID = localStorage.getItem('heroi_pid') || ''; } catch (e) {}
+if (!PID) {
+  PID = 'p_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  try { localStorage.setItem('heroi_pid', PID); } catch (e) {}
+}
+let netPartnerId = '';
+function rememberPartner(pid) {
+  if (!pid || typeof pid !== 'string') return;
+  netPartnerId = pid;
+  try {
+    localStorage.setItem('heroi_last_partner', pid);
+    const map = JSON.parse(localStorage.getItem('heroi_partners') || '{}') || {};
+    map[pid] = { last: Date.now() };
+    localStorage.setItem('heroi_partners', JSON.stringify(map));
+  } catch (e) {}
+}
+
+function loadPartnerInventory(pid) {
+  if (!pid) return false;
+  try {
+    const d = JSON.parse(localStorage.getItem('heroi_inv_' + pid));
+    if (!d) return false;
+    if (d.ST2) SHOP_ST2 = d.ST2;
+    if (d.INV2) normalizeInvObj(INV2, d.INV2);
+    return true;
+  } catch (e) { return false; }
+}
+
+function savePartnerInventory(pid) {
+  if (!pid) return;
+  try {
+    localStorage.setItem('heroi_inv_' + pid, JSON.stringify({ ST2: SHOP_ST2, INV2, ts: Date.now() }));
+  } catch (e) {}
+}
+
 try {
   const lj = JSON.parse(localStorage.getItem('heroi_loja'));
   if (lj) {
@@ -230,6 +266,9 @@ function persistShop() {
       ST2: SHOP_ST2, INV2: cloneInvData(INV2)
     }));
   } catch (e) {}
+  if (typeof netPartnerId !== 'undefined' && netPartnerId && typeof netRole !== 'undefined' && netRole === 'host') {
+    try { savePartnerInventory(netPartnerId); } catch (e) {}
+  }
   if (curSlot >= 0 && SL[curSlot]) {
     SL[curSlot].ST = { ...SHOP_ST };
     SL[curSlot].INV = cloneInvData(INV);
@@ -2720,6 +2759,9 @@ let coinsP = [], dispC = 0, dispC2 = 0, shopBump = 0, shopBump2 = 0, shopTM = 0;
 let shopMsg = '', shopMt = 0, richardSay = '', richardSayT = 0;
 let seenShopCut = false, shopEarned = 0;
 let activeMouseBuyer = 0; // 0 = P1, 1 = P2 (when clicking with mouse in co-op)
+let shopReady1 = false, shopReady2 = false;
+const shopSelf = () => (typeof netRole !== 'undefined' && netRole === 'guest') ? 1 : 0;
+const shopOnline = () => (typeof netRole !== 'undefined' && !!netRole);
 
 const SHOP_IT = [
   ['BOMBA x1', 80, p => getINV(p).bombs++, null, null, 'F3/F4', 'Uma explosão limpa qualquer corredor. Cuidado para não ficar perto!'],
@@ -2818,10 +2860,11 @@ function Tshop(s, X, Y, sz, col, al) {
 
 const shopN = () => shopTab ? SHOP_IVL.length : SHOP_IT.length;
 const shopKy = i => shopTab + '_' + i;
-const cardR = i => coop
+const shopTwoP = () => (typeof coop !== 'undefined' && coop && !(typeof netRole !== 'undefined' && netRole));
+const cardR = i => shopTwoP()
   ? ({ x: 126 + (i % 2) * 116, y: 55 + (i >> 1) * 45, w: 112, h: 44 })
   : ({ x: 138 + (i % 2) * 170, y: 55 + (i >> 1) * 45, w: 164, h: 44 });
-const tabR = tb => coop
+const tabR = tb => shopTwoP()
   ? (tb ? { x: 210, y: 37, w: 86, h: 15 } : { x: 126, y: 37, w: 78, h: 15 })
   : (tb ? { x: 222, y: 37, w: 104, h: 15 } : { x: 138, y: 37, w: 78, h: 15 });
 const pSwitchR = p => p ? { x: 382, y: 37, w: 42, h: 15 } : { x: 336, y: 37, w: 42, h: 15 };
@@ -2995,8 +3038,12 @@ function pnlShop(X, Y, w, h, fill, bord) {
 
 function drawShopCard(i, sx, oy, al) {
   const R = cardR(i), X = R.x + sx, Y = R.y + oy, W = R.w, Hh = R.h;
-  const s1 = shopSel === i, s2 = coop && shopSel2 === i;
-  const buyer = coop ? activeMouseBuyer : 0;
+  const twoP = shopTwoP();
+  const online = (typeof netRole !== 'undefined' && !!netRole);
+  const me = (typeof netRole !== 'undefined' && netRole === 'guest') ? 1 : 0;
+  const s1 = online ? (!me && shopSel === i) : (shopSel === i);
+  const s2 = online ? (me === 1 && shopSel === i) : (twoP && shopSel2 === i);
+  const buyer = online ? me : (coop ? activeMouseBuyer : 0);
   const iv = getINV(buyer), st = getST(buyer);
   const k = shopKy(i), pu = 0.5 + 0.5 * Math.sin(shopTM / 7);
   let n, d, ic, pc, btnL, btnF, btnH, btnC, bic, price = null, cnt = 0, left = null, leftC = '#fff', own = false, lock = false, okmark = false, badge = '';
@@ -3122,7 +3169,9 @@ function drawShopCard(i, sx, oy, al) {
 
 function drawShop() {
   const N = shopN(), op = Math.min(1, shopOpenT / 24), cl = shopCloseT < 0 ? 0 : shopCloseT / 16;
-  const buyer = coop ? activeMouseBuyer : 0;
+  const twoP = coop && !shopOnline();
+  const me = shopSelf();
+  const buyer = twoP ? activeMouseBuyer : me;
   const iv = getINV(buyer);
 
   x.save();
@@ -3155,9 +3204,9 @@ function drawShop() {
   r(0, 32, 480, 2, '#f47b20');
   r(0, 34, 480, 1, '#0b0710');
   Tshop('PRÓXIMA: FASE ' + (lv + 1), 10, 20, 8, '#9fb0d8');
-  Tshop('LOJA DO RICHARD', coop ? 198 : 240, 23, 12.5, '#ffd9a0', 'center');
+  Tshop('LOJA DO RICHARD', twoP ? 198 : 240, 23, 12.5, '#ffd9a0', 'center');
 
-  if (coop) {
+  if (twoP) {
     pnlShop(296, 5, 84, 22, '#14261c', '#7dff9a');
     Tshop('P1', 302, 19, 7.5, '#7dff9a');
     drawBM('coin', 316, 8, 1.5);
@@ -3168,9 +3217,12 @@ function drawShop() {
     drawBM('coin', 406, 8, 1.5);
     Tshop(String(dispC2), 466, 20, shopBump2 > 0 ? 10.5 : 9.5, '#ffd23f', 'right');
   } else {
-    pnlShop(364, 5, 108, 22, '#1a1426', '#8a6a1a');
-    drawBM('coin', 370, 8, 2);
-    Tshop(String(dispC), 466, 21, shopBump > 0 ? 12 : 11, '#ffd23f', 'right');
+    const myCoins = me === 1 ? dispC2 : dispC;
+    const myBump = me === 1 ? shopBump2 : shopBump;
+    pnlShop(364, 5, 108, 22, '#1a1426', me === 1 ? '#ff9f43' : '#8a6a1a');
+    if (shopOnline()) Tshop(me === 1 ? 'P2' : 'P1', 370, 19, 7.5, me === 1 ? '#ff9f43' : '#7dff9a');
+    drawBM('coin', shopOnline() ? 392 : 370, 8, shopOnline() ? 1.5 : 2);
+    Tshop(String(myCoins), 466, 21, myBump > 0 ? 12 : 11, '#ffd23f', 'right');
   }
 
   // Tabs
@@ -3234,63 +3286,11 @@ function drawShop() {
     Tshop('x' + ivp.korg, px + pw - 6, 216, 6, '#8fe4ff', 'right');
   }
 
-  if (coop) {
+  if (twoP) {
     drawPlayerPanel(0, 6, 114);
     drawPlayerPanel(1, 360, 114);
   } else {
-    // Korg panel
-    pnlShop(10, 56, 118, 66, '#1c1430', '#4b3d68');
-    if (SP.kg && SP.kg.width) {
-      const w = SP.kg.width * 0.86, h = SP.kg.height * 0.86, t0 = shopTM / 24;
-      x.drawImage(SP.kg, 69 - w / 2, 86 - h / 2 + Math.sin(t0) * 2, w, h);
-    }
-    Tshop('SYNTHS & ARMAS', 69, 118, 6, '#9fb0d8', 'center');
-
-    // Weapon preview panel (for active buyer)
-    pnlShop(10, 127, 118, 65, '#1c1430', '#4b3d68');
-    Tshop('ARMA EM USO', 69, 138, 6.5, '#9fb0d8', 'center');
-    {
-      const curSel = shopSel;
-      const hovShot = !shopTab && curSel === 3;
-      const hovFac = !shopTab && curSel === 4;
-      const hovMag = !shopTab && curSel === 2;
-      const showShot = hovShot || (iv.eshot && !hovFac && !hovMag);
-      const showFac = hovFac || (iv.efac && !showShot && !hovMag);
-      const showMag = hovMag || (iv.emag && !showShot && !showFac);
-      if (showShot || showFac) {
-        const k = showShot ? 'wd' : 'wh';
-        const im = getSP(k);
-        if (im && im.width) {
-          const fw = im.width / 8, sc = Math.min(0.75, 104 / fw, 38 / im.height);
-          const fi = Math.floor(shopTM / 10) % 8;
-          x.drawImage(im, fi * fw + 1, 0, fw - 2, im.height, 69 - fw * sc / 2, 143, fw * sc, im.height * sc);
-        }
-        Tshop(showShot ? 'ESPINGARDA' : 'FACÃO', 69, 187, 6, '#7dff9a', 'center');
-      } else if (showMag) {
-        const im = getSP('xs');
-        if (im && im.width) { const h = 36, w = im.width * h / im.height; x.drawImage(im, 69 - w / 2, 144, w, h); }
-        Tshop('MAGNUM (DANO x2)', 69, 187, 6, '#ffd23f', 'center');
-      } else {
-        const im = getSP('xe');
-        if (im && im.width) { const h = 36, w = im.width * h / im.height; x.drawImage(im, 69 - w / 2, 144, w, h); }
-        Tshop('REVÓLVER PADRÃO', 69, 187, 6, '#8fe4ff', 'center');
-      }
-    }
-
-    // Equipment panel
-    pnlShop(10, 197, 118, 83, '#1c1430', '#4b3d68');
-    Tshop('EQUIPAMENTO', 69, 209, 7, '#ffd23f', 'center');
-    [['MAGNUM', 'mag'], ['ESPINGARDA', 'shot'], ['FACÃO', 'fac']].forEach((q, j) => {
-      const y = 221 + j * 11;
-      Tshop(q[0], 16, y, 6.5, iv[q[1]] ? '#fff' : '#6b6585');
-      const st = !iv[q[1]] ? '---' : iv.eq[q[1]] ? 'ON' : 'OFF';
-      Tshop(st, 122, y, 6.5, !iv[q[1]] ? '#6b6585' : iv.eq[q[1]] ? '#7dff9a' : '#ffd23f', 'right');
-    });
-    r(16, 254, 106, 1, '#4b3d68');
-    Tshop('BOMBAS', 16, 265, 6.5, '#8fe4ff');
-    Tshop('x' + iv.bombs, 122, 265, 6.5, '#8fe4ff', 'right');
-    Tshop('KORG', 16, 275, 6.5, '#8fe4ff');
-    Tshop('x' + iv.korg, 122, 275, 6.5, '#8fe4ff', 'right');
+    drawPlayerPanel(me, 10, 118);
   }
 
   if (richardSayT > 0 && shopMt <= 0) richardSayT--;
@@ -3384,6 +3384,7 @@ function stepShop(on) {
 
   const N = shopN();
   if (shopCloseT >= 0) {
+    if (shopOnline() && netRole === 'guest') return; // host drives transition
     if (++shopCloseT >= 16) {
       shopCloseT = -1;
       launchCurrentPhase(true);
@@ -3391,18 +3392,23 @@ function stepShop(on) {
     return;
   }
 
-  // Mouse interaction (targets activeMouseBuyer in Co-op!)
+  const twoP = coop && !shopOnline();
+  const me = shopSelf();
+  const guest = shopOnline() && netRole === 'guest';
+  const host = shopOnline() && netRole === 'host';
+  const inMe = makePlayerInput(0); // local controls on this machine
+
   let ov = -1, tv = -1, pv = -1;
   if (M2.on) {
     for (let i = 0; i < N; i++) if (inR(cardR(i), M2.x, M2.y)) ov = i;
     if (inR(startR, M2.x, M2.y)) ov = N;
     for (let tb = 0; tb < 2; tb++) if (inR(tabR(tb), M2.x, M2.y)) tv = tb;
-    if (coop) {
+    if (twoP) {
       if (M2.x >= 6 && M2.x <= 120 && M2.y >= 56 && M2.y <= 228) pv = 0;
       if (M2.x >= 360 && M2.x <= 474 && M2.y >= 56 && M2.y <= 228) pv = 1;
     }
     if (M2.moved && ov >= 0) {
-      if (activeMouseBuyer === 1 && coop) {
+      if (twoP && activeMouseBuyer === 1) {
         if (ov !== shopSel2) { shopSel2 = ov; SFX.mm(); }
       } else if (ov !== shopSel) {
         shopSel = ov; SFX.mm();
@@ -3410,16 +3416,26 @@ function stepShop(on) {
     }
   }
 
-  if (coop) {
+  const doTab = () => {
+    if (guest) netSendShopAction({ a: 'tab', v: 1 - shopTab });
+    setShopTab(1 - shopTab);
+  };
+  const doStart = () => {
+    if (guest) { netSendShopAction({ a: 'start' }); shopMsg = 'AGUARDANDO O HOST INICIAR...'; shopMt = 120; SFX.mm(); return; }
+    startFromShop();
+  };
+  const doAct = (idx, pIdx) => {
+    if (idx >= N) { doStart(); return; }
+    if (guest) { netSendShopAction({ a: shopTab ? 'inv' : 'buy', i: idx }); SFX.mm(); return; }
+    if (shopTab) invShopAct(idx, pIdx);
+    else buyShopItem(idx, pIdx);
+  };
+
+  if (twoP) {
     const in1 = makePlayerInput(0), in2 = makePlayerInput(1);
     shopSel = moveGridCursor(shopSel, in1.once, N);
     shopSel2 = moveGridCursor(shopSel2, in2.once, N);
-
     if (in1.once('KeyR', 'Tab') || in2.once('KeyR') || M2.r) setShopTab(1 - shopTab);
-    if (kb.Digit1 && !prev._d1) { activeMouseBuyer = 0; SFX.mm(); }
-    if (kb.Digit2 && !prev._d2) { activeMouseBuyer = 1; SFX.mm(); }
-    prev._d1 = !!kb.Digit1; prev._d2 = !!kb.Digit2;
-
     if (in1.once('Space', 'KeyE', 'KeyJ')) {
       activeMouseBuyer = 0;
       if (shopSel >= N) startFromShop();
@@ -3433,33 +3449,28 @@ function stepShop(on) {
       else buyShopItem(shopSel2, 1);
     }
   } else {
-    shopSel = moveGridCursor(shopSel, on, N);
-    if (on('KeyR', 'Tab') || M2.r) setShopTab(1 - shopTab);
-    if (on('Enter', 'Space', 'KeyE')) {
-      if (shopSel >= N) startFromShop();
-      else if (shopTab) invShopAct(shopSel, 0);
-      else buyShopItem(shopSel, 0);
-    }
+    shopSel = moveGridCursor(shopSel, inMe.once, N);
+    if (inMe.once('KeyR', 'Tab') || M2.r) doTab();
+    if (inMe.once('Enter', 'Space', 'KeyE', 'KeyJ')) doAct(shopSel, me);
   }
 
   if (M2.l) {
     if (pv >= 0) { activeMouseBuyer = pv; SFX.mm(); }
-    else if (tv >= 0) setShopTab(tv);
+    else if (tv >= 0) doTab();
     else if (ov >= 0) {
-      if (ov >= N) startFromShop();
+      if (ov >= N) doStart();
       else {
-        const pIdx = coop ? activeMouseBuyer : 0;
-        if (pIdx === 1) shopSel2 = ov;
+        const pIdx = twoP ? activeMouseBuyer : me;
+        if (twoP && pIdx === 1) shopSel2 = ov;
         else shopSel = ov;
-        if (shopTab) invShopAct(ov, pIdx);
-        else buyShopItem(ov, pIdx);
+        doAct(ov, pIdx);
       }
     }
   }
 
   if (on('Escape')) {
     if (shopSel !== N) { shopSel = N; SFX.mm(); }
-    else startFromShop();
+    else doStart();
   }
 }
 
@@ -3584,6 +3595,7 @@ function startOnlineHost() {
       netStatus = 'Jogador 2 conectado!';
       hideNetOverlay();
       jingle([523, 659, 784], 'square');
+      try { conn.send({ t: 'hello', pid: PID }); } catch (e) {}
       // Start fresh co-op campaign!
       curSlot = -1;
       lv = 0;
@@ -3594,9 +3606,17 @@ function startOnlineHost() {
       enterChapterFlow();
     });
     conn.on('data', msg => {
-      if (msg && msg.t === 'in') {
+      if (!msg) return;
+      if (msg.t === 'hello' && msg.pid) {
+        rememberPartner(msg.pid);
+        if (netRole === 'host' && typeof loadPartnerInventory === 'function') loadPartnerInventory(msg.pid);
+      }
+      if (msg.t === 'in') {
         if (msg.k) remoteKeys2 = msg.k;
         if (msg.m && typeof msg.m.x === 'number') remoteMouse2 = msg.m;
+      }
+      if (msg.t === 'shop' && netRole === 'host') {
+        netShopAction(msg, 1);
       }
     });
     conn.on('close', () => {
@@ -3647,9 +3667,12 @@ function startOnlineGuest(roomInput) {
       netStatus = 'Conectado! Aguardando Host...';
       hideNetOverlay();
       jingle([523, 784], 'square');
+      try { conn.send({ t: 'hello', pid: PID }); } catch (e) {}
     });
     conn.on('data', msg => {
-      if (msg && msg.t === 'st') applyNetSnapshot(msg.d);
+      if (!msg) return;
+      if (msg.t === 'hello' && msg.pid) rememberPartner(msg.pid);
+      if (msg.t === 'st') applyNetSnapshot(msg.d);
     });
     conn.on('close', () => {
       netConnected = false;
@@ -3735,6 +3758,20 @@ function buildNetSnapshot() {
   return pkt;
 }
 
+function netSendShopAction(msg) {
+  if (typeof netRole === 'undefined' || netRole !== 'guest' || !netConnected || !netConn || !netConn.open) return;
+  try { netConn.send(Object.assign({ t: 'shop' }, msg)); } catch (e) {}
+}
+
+function netShopAction(msg, pIdx) {
+  if (!msg) return;
+  const sel = (msg.i | 0);
+  if (msg.a === 'tab') { setShopTab(msg.v ? 1 : 0); SFX.mm(); return; }
+  if (msg.a === 'start') { if (typeof startFromShop === 'function') startFromShop(); return; }
+  if (msg.a === 'buy') { if (typeof buyShopItem === 'function') buyShopItem(sel, pIdx); return; }
+  if (msg.a === 'inv') { if (typeof invShopAct === 'function') invShopAct(sel, pIdx); return; }
+}
+
 function netSendState(force = false) {
   if (netRole !== 'host' || !netConnected || !netConn || !netConn.open) return;
   netTick++;
@@ -3752,6 +3789,9 @@ function applyNetSnapshot(d) {
   if (state !== oldSt) {
     if (state === 'clear' || state === 'ending') playNetEvent('clear');
     else if (state === 'over') playNetEvent('over');
+    if (state === 'shop' && typeof shopReset === 'function' && netRole === 'guest') {
+      shopReset(0);
+    }
   }
   lv = d.lv;
   score = d.score;
@@ -3781,13 +3821,16 @@ function applyNetSnapshot(d) {
   if (Array.isArray(d.ev)) d.ev.forEach(playNetEvent);
 
   if (d.shop) {
-    shopTab = d.shop.tab;
-    shopSel = d.shop.sel1;
-    shopSel2 = d.shop.sel2;
+    // Keep each player's shop UI local (separate screens/interactions).
+    if (!(typeof netRole !== 'undefined' && netRole === 'guest')) {
+      shopTab = d.shop.tab;
+      shopSel = d.shop.sel1;
+      shopSel2 = d.shop.sel2;
+      shopMsg = d.shop.msg;
+      shopMt = d.shop.mt;
+    }
     dispC = d.shop.dispC;
     dispC2 = d.shop.dispC2;
-    shopMsg = d.shop.msg;
-    shopMt = d.shop.mt;
     richardSay = d.shop.rSay;
     richardSayT = d.shop.rSayT;
     shopOpenT = d.shop.openT;
