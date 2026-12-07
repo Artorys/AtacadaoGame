@@ -117,7 +117,6 @@ function startOnlineHost() {
       netStatus = 'Jogador 2 conectado!';
       hideNetOverlay();
       jingle([523, 659, 784], 'square');
-      try { conn.send({ t: 'hello', pid: PID }); } catch (e) {}
       // Start fresh co-op campaign!
       curSlot = -1;
       lv = 0;
@@ -128,17 +127,9 @@ function startOnlineHost() {
       enterChapterFlow();
     });
     conn.on('data', msg => {
-      if (!msg) return;
-      if (msg.t === 'hello' && msg.pid) {
-        rememberPartner(msg.pid);
-        if (netRole === 'host' && typeof loadPartnerInventory === 'function') loadPartnerInventory(msg.pid);
-      }
-      if (msg.t === 'in') {
+      if (msg && msg.t === 'in') {
         if (msg.k) remoteKeys2 = msg.k;
         if (msg.m && typeof msg.m.x === 'number') remoteMouse2 = msg.m;
-      }
-      if (msg.t === 'shop' && netRole === 'host') {
-        netShopAction(msg, 1);
       }
     });
     conn.on('close', () => {
@@ -189,12 +180,9 @@ function startOnlineGuest(roomInput) {
       netStatus = 'Conectado! Aguardando Host...';
       hideNetOverlay();
       jingle([523, 784], 'square');
-      try { conn.send({ t: 'hello', pid: PID }); } catch (e) {}
     });
     conn.on('data', msg => {
-      if (!msg) return;
-      if (msg.t === 'hello' && msg.pid) rememberPartner(msg.pid);
-      if (msg.t === 'st') applyNetSnapshot(msg.d);
+      if (msg && msg.t === 'st') applyNetSnapshot(msg.d);
     });
     conn.on('close', () => {
       netConnected = false;
@@ -280,20 +268,6 @@ function buildNetSnapshot() {
   return pkt;
 }
 
-function netSendShopAction(msg) {
-  if (typeof netRole === 'undefined' || netRole !== 'guest' || !netConnected || !netConn || !netConn.open) return;
-  try { netConn.send(Object.assign({ t: 'shop' }, msg)); } catch (e) {}
-}
-
-function netShopAction(msg, pIdx) {
-  if (!msg) return;
-  const sel = (msg.i | 0);
-  if (msg.a === 'tab') { setShopTab(msg.v ? 1 : 0); SFX.mm(); return; }
-  if (msg.a === 'start') { if (typeof startFromShop === 'function') startFromShop(); return; }
-  if (msg.a === 'buy') { if (typeof buyShopItem === 'function') buyShopItem(sel, pIdx); return; }
-  if (msg.a === 'inv') { if (typeof invShopAct === 'function') invShopAct(sel, pIdx); return; }
-}
-
 function netSendState(force = false) {
   if (netRole !== 'host' || !netConnected || !netConn || !netConn.open) return;
   netTick++;
@@ -311,9 +285,6 @@ function applyNetSnapshot(d) {
   if (state !== oldSt) {
     if (state === 'clear' || state === 'ending') playNetEvent('clear');
     else if (state === 'over') playNetEvent('over');
-    if (state === 'shop' && typeof shopReset === 'function' && netRole === 'guest') {
-      shopReset(0);
-    }
   }
   lv = d.lv;
   score = d.score;
@@ -343,16 +314,13 @@ function applyNetSnapshot(d) {
   if (Array.isArray(d.ev)) d.ev.forEach(playNetEvent);
 
   if (d.shop) {
-    // Keep each player's shop UI local (separate screens/interactions).
-    if (!(typeof netRole !== 'undefined' && netRole === 'guest')) {
-      shopTab = d.shop.tab;
-      shopSel = d.shop.sel1;
-      shopSel2 = d.shop.sel2;
-      shopMsg = d.shop.msg;
-      shopMt = d.shop.mt;
-    }
+    shopTab = d.shop.tab;
+    shopSel = d.shop.sel1;
+    shopSel2 = d.shop.sel2;
     dispC = d.shop.dispC;
     dispC2 = d.shop.dispC2;
+    shopMsg = d.shop.msg;
+    shopMt = d.shop.mt;
     richardSay = d.shop.rSay;
     richardSayT = d.shop.rSayT;
     shopOpenT = d.shop.openT;

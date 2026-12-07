@@ -160,42 +160,6 @@ let SHOP_ST = { c: 500, ls: 0 };
 let SHOP_ST2 = { c: 500, ls: 0 };
 const getST = pIdx => pIdx === 1 ? SHOP_ST2 : SHOP_ST;
 
-let PID = '';
-try { PID = localStorage.getItem('heroi_pid') || ''; } catch (e) {}
-if (!PID) {
-  PID = 'p_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-  try { localStorage.setItem('heroi_pid', PID); } catch (e) {}
-}
-let netPartnerId = '';
-function rememberPartner(pid) {
-  if (!pid || typeof pid !== 'string') return;
-  netPartnerId = pid;
-  try {
-    localStorage.setItem('heroi_last_partner', pid);
-    const map = JSON.parse(localStorage.getItem('heroi_partners') || '{}') || {};
-    map[pid] = { last: Date.now() };
-    localStorage.setItem('heroi_partners', JSON.stringify(map));
-  } catch (e) {}
-}
-
-function loadPartnerInventory(pid) {
-  if (!pid) return false;
-  try {
-    const d = JSON.parse(localStorage.getItem('heroi_inv_' + pid));
-    if (!d) return false;
-    if (d.ST2) SHOP_ST2 = d.ST2;
-    if (d.INV2) normalizeInvObj(INV2, d.INV2);
-    return true;
-  } catch (e) { return false; }
-}
-
-function savePartnerInventory(pid) {
-  if (!pid) return;
-  try {
-    localStorage.setItem('heroi_inv_' + pid, JSON.stringify({ ST2: SHOP_ST2, INV2, ts: Date.now() }));
-  } catch (e) {}
-}
-
 try {
   const lj = JSON.parse(localStorage.getItem('heroi_loja'));
   if (lj) {
@@ -239,9 +203,6 @@ function persistShop() {
       ST2: SHOP_ST2, INV2: cloneInvData(INV2)
     }));
   } catch (e) {}
-  if (typeof netPartnerId !== 'undefined' && netPartnerId && typeof netRole !== 'undefined' && netRole === 'host') {
-    try { savePartnerInventory(netPartnerId); } catch (e) {}
-  }
   if (curSlot >= 0 && SL[curSlot]) {
     SL[curSlot].ST = { ...SHOP_ST };
     SL[curSlot].INV = cloneInvData(INV);
