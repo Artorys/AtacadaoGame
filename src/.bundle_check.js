@@ -4523,6 +4523,16 @@ function step() {
     netSendInput();
     // Guest: host is authoritative for game flow, but shop UI is local/separate.
     if (state === 'shop') { stepShop(once); return done(); }
+    if (state === 'shopcut') {
+      try {
+        VD.muted = !sound;
+        VD.volume = sound ? Math.min(1, vol / 10) : 0;
+        if (VD.paused) VD.play().catch(() => {});
+      } catch (e) {}
+      // Host controls transition; P2 just watches.
+      if (once('Escape')) { try { VD.pause(); } catch (e) {} toMenu(); }
+      return done();
+    }
     if (once('Escape')) toMenu();
     return done();
   }
