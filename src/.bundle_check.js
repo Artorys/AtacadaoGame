@@ -3417,7 +3417,7 @@ function stepShop(on) {
   }
 
   const doTab = () => {
-    if (guest) netSendShopAction({ a: 'tab', v: 1 - shopTab });
+    // Each player has their own local tab view.
     setShopTab(1 - shopTab);
   };
   const doStart = () => {
@@ -3766,7 +3766,8 @@ function netSendShopAction(msg) {
 function netShopAction(msg, pIdx) {
   if (!msg) return;
   const sel = (msg.i | 0);
-  if (msg.a === 'tab') { setShopTab(msg.v ? 1 : 0); SFX.mm(); return; }
+  // Tab is local-only per player UI (do not sync).
+  if (msg.a === 'tab') return;
   if (msg.a === 'start') { if (typeof startFromShop === 'function') startFromShop(); return; }
   if (msg.a === 'buy') { if (typeof buyShopItem === 'function') buyShopItem(sel, pIdx); return; }
   if (msg.a === 'inv') { if (typeof invShopAct === 'function') invShopAct(sel, pIdx); return; }

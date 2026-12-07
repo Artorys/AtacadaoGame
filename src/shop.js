@@ -666,7 +666,7 @@ function stepShop(on) {
   }
 
   const doTab = () => {
-    if (guest) netSendShopAction({ a: 'tab', v: 1 - shopTab });
+    // Each player has their own local tab view.
     setShopTab(1 - shopTab);
   };
   const doStart = () => {
