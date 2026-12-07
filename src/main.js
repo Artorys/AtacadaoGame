@@ -72,10 +72,10 @@ function launchCurrentPhase(withCut = true) {
 }
 
 function stepMenu(once) {
-  const n = sub ? 7 : 6;
+  const n = sub ? 7 : 3;
   let ov = false;
   if (M2.on) {
-    const topY = sub ? 158 : 164, stepY = sub ? 14 : 15;
+    const topY = sub ? 158 : 184, stepY = sub ? 14 : 15;
     const i = Math.floor((M2.y - 20 - topY + 11) / stepY);
     if (M2.x > (sub ? 40 : 48) && M2.x < (sub ? 250 : 232) && i >= 0 && i < n) {
       ov = true;
@@ -96,36 +96,23 @@ function stepMenu(once) {
     else if (sel === 2 && ch) { diff = (diff + ch + 5) % 5; SFX.tg(); }
     else if (sel === 3 && ch) { mode = (mode + ch + 3) % 3; SFX.tg(); }
     else if (sel === 4 && ok) {
-      keycfgWho = 0; keycfgSel = 0; keycfgWait = 0; keycfgMsg = ''; keycfgMsgT = 0;
+      keycfgSel = 0; keycfgWait = 0; keycfgMsg = ''; keycfgMsgT = 0;
       keyQueue.length = 0;
       state = 'keys'; SFX.mm();
     }
     else if (sel === 5 && ch) { toggleFS(); SFX.tg(); }
-    else if (back || (sel === 6 && ok)) { sub = false; sel = 4; SFX.bk(); saveCfg(); }
+    else if (back || (sel === 6 && ok)) { sub = false; sel = 0; SFX.bk(); saveCfg(); }
     return;
   }
 
   if (!ok) return;
   jingle([660, 990], 'square');
-  if (sel === 0 || sel === 1) {
-    coop = sel === 1;
-    slotMode = 'new';
-    state = 'slots';
-    sS = Math.max(0, curSlot);
-    slotConfirm = -1;
-  } else if (sel === 2) {
+  if (sel === 0) {
     state = 'online';
     netLobbyMode = 0;
     sel = 0;
     netErr = '';
-  } else if (sel === 3) {
-    if (SL.some(Boolean) || saved) {
-      slotMode = 'load';
-      state = 'slots';
-      sS = Math.max(0, curSlot);
-      slotConfirm = -1;
-    } else beep(150, 0.2, 'sawtooth');
-  } else if (sel === 4) {
+  } else if (sel === 1) {
     sub = true;
     sel = 0;
   } else {
@@ -242,65 +229,49 @@ function drawMenu() {
     r(40, 140, 210, 112, '#14121c');
     r(42, 142, 206, 108, '#1b2145');
   } else {
-    r(48, 149, 186, 104, '#14121c');
-    r(50, 151, 182, 100, '#1b2145');
+    r(48, 166, 186, 62, '#14121c');
+    r(50, 168, 182, 58, '#1b2145');
   }
-  const hasAnySave = SL.some(Boolean) || !!saved;
   const l = sub
     ? ['SOM: ' + (sound ? 'SIM' : 'NÃO'), 'VOLUME: ' + '|'.repeat(vol) + '.'.repeat(10 - vol), 'NÍVEL: ' + DIF[diff], 'JOGAR COM: ' + MO[mode], 'EDITAR TECLAS', 'TELA CHEIA: ' + (isFS() ? 'SIM' : 'NÃO'), 'VOLTAR']
-    : ['1 JOGADOR', '2P CO-OP LOCAL', 'MULTIPLAYER ONLINE', 'CONTINUAR', 'OPÇÕES', 'SAIR'];
+    : ['JOGAR ONLINE', 'OPÇÕES', 'SAIR'];
   l.forEach((q, i) => {
-    const y = (sub ? 158 : 164) + i * (sub ? 14 : 15), fs = sub ? 10 : 10;
-    const col = !sub && i === 3 && !hasAnySave ? '#6b7194' : i === sel ? '#ffd23f' : (!sub && i === 2 ? '#4ff0d0' : '#fff');
+    const y = (sub ? 158 : 184) + i * (sub ? 14 : 15), fs = 10;
+    const col = i === sel ? '#ffd23f' : (!sub && i === 0 ? '#4ff0d0' : '#fff');
     txt(q, sub ? 60 : 72, y, fs, col, 'left');
     if (i === sel) txt('➜', (sub ? 46 : 58) + (t % 30 < 15 ? 1 : 0), y, fs, '#f47b20', 'left');
   });
 }
 
-// ===== KEY REBINDING SCREEN =====
-function keycfgTabs() {
-  return [
-    { x: 92, y: 40, w: 132, h: 20, who: 0 },
-    { x: 256, y: 40, w: 132, h: 20, who: 1 }
-  ];
-}
+// ===== KEY REBINDING SCREEN (single local player) =====
 function keycfgRows() {
   return KEY_ACTIONS.map((a, i) => {
     const col = i < 8 ? 0 : 1, row = i < 8 ? i : i - 8;
-    return { x: 24 + col * 224, y: 96 + row * 13, w: 208, h: 12, idx: i };
+    return { x: 24 + col * 224, y: 92 + row * 13, w: 208, h: 12, idx: i };
   });
 }
 const keycfgResetRect = () => ({ x: 140, y: 204, w: 200, h: 20 });
 
 function drawKeyConfig() {
   r(0, 0, 480, 320, '#0d1020');
-  txt('EDITAR TECLAS', 240, 26, 16, '#ffd23f');
+  txt('EDITAR TECLAS', 240, 28, 16, '#ffd23f');
 
-  const tabs = keycfgTabs();
-  tabs.forEach((tab, i) => {
-    const on = keycfgWho === i;
-    r(tab.x, tab.y, tab.w, tab.h, on ? '#f47b20' : '#14121c');
-    r(tab.x + 1, tab.y + 1, tab.w - 2, tab.h - 2, on ? '#2a3470' : '#1b2145');
-    txt('JOGADOR ' + (i + 1), tab.x + tab.w / 2, tab.y + 14, 11, on ? '#ffd23f' : '#9fb0d8');
-  });
+  txt('↑↓ / W S: ESCOLHER   ·   ENTER: DEFINIR TECLA', 240, 62, 8, '#9fb0d8');
+  txt('DEL / X: PADRÃO   ·   ESC: SALVAR E VOLTAR', 240, 74, 8, '#9fb0d8');
 
-  txt('TAB / R: TROCAR JOGADOR   ·   ↑↓ / W S: ESCOLHER', 240, 76, 8, '#9fb0d8');
-  txt('ENTER: DEFINIR TECLA   ·   DEL / X: PADRÃO   ·   ESC: SALVAR E VOLTAR', 240, 88, 8, '#9fb0d8');
-
-  const binds = keyBinds[keycfgWho ? 'p2' : 'p1'];
   keycfgRows().forEach(row => {
     const a = KEY_ACTIONS[row.idx], on = row.idx === keycfgSel;
     r(row.x, row.y, row.w, row.h, on ? '#2a3470' : '#14121c');
     if (on) r(row.x, row.y, row.w, 1, '#f47b20');
     txt(a.label, row.x + 8, row.y + 9, 8, on ? '#ffd23f' : '#eef3ff', 'left');
-    const keys = binds[a.id] || [];
+    const keys = keyBinds[a.id] || [];
     txt(keys.length ? keys.map(keyLabel).join(' / ') : '—', row.x + row.w - 8, row.y + 9, 8, on ? '#4ff0d0' : '#8fe4ff', 'right');
   });
 
   const rr = keycfgResetRect(), ron = keycfgSel === KEY_ACTIONS.length;
   r(rr.x, rr.y, rr.w, rr.h, ron ? '#f47b20' : '#14121c');
   r(rr.x + 1, rr.y + 1, rr.w - 2, rr.h - 2, ron ? '#2a3470' : '#1b2145');
-  txt('RESTAURAR PADRÃO DO JOGADOR ' + (keycfgWho + 1), rr.x + rr.w / 2, rr.y + 14, 8.5, ron ? '#ffd23f' : '#fff');
+  txt('RESTAURAR PADRÃO', rr.x + rr.w / 2, rr.y + 14, 9, ron ? '#ffd23f' : '#fff');
 
   if (keycfgWait) {
     r(0, 0, 480, 320, 'rgba(5,7,14,0.78)');
@@ -331,7 +302,7 @@ function stepKeyConfig(once) {
         return;
       }
       if (['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(code)) continue;
-      bindKey(keycfgWho, keycfgSel, code);
+      bindKey(keycfgSel, code);
       keycfgWait = 0;
       SFX.tg();
       return;
@@ -340,19 +311,10 @@ function stepKeyConfig(once) {
   }
 
   const total = KEY_ACTIONS.length + 1;
-  const side = (once('KeyD', 'ArrowRight') ? 1 : 0) - (once('KeyA', 'ArrowLeft') ? 1 : 0);
-  if (once('Tab', 'KeyR') || side) { keycfgWho = 1 - keycfgWho; keycfgSel = 0; SFX.tg(); }
   if (once('KeyW', 'ArrowUp')) { keycfgSel = (keycfgSel + total - 1) % total; SFX.mm(); }
   if (once('KeyS', 'ArrowDown')) { keycfgSel = (keycfgSel + 1) % total; SFX.mm(); }
 
   if (M2.on) {
-    const tabs = keycfgTabs();
-    tabs.forEach(tab => {
-      if (M2.x >= tab.x && M2.x <= tab.x + tab.w && M2.y >= tab.y && M2.y <= tab.y + tab.h) {
-        if (M2.moved && keycfgWho !== tab.who) { keycfgWho = tab.who; keycfgSel = 0; SFX.tg(); }
-        if (M2.l) { keycfgWho = tab.who; keycfgSel = 0; }
-      }
-    });
     keycfgRows().forEach(row => {
       if (M2.x >= row.x && M2.x <= row.x + row.w && M2.y >= row.y && M2.y <= row.y + row.h) {
         if (M2.moved && keycfgSel !== row.idx) { keycfgSel = row.idx; SFX.mm(); }
@@ -366,7 +328,7 @@ function stepKeyConfig(once) {
     if (M2.x >= rr.x && M2.x <= rr.x + rr.w && M2.y >= rr.y && M2.y <= rr.y + rr.h) {
       if (M2.moved && keycfgSel !== KEY_ACTIONS.length) { keycfgSel = KEY_ACTIONS.length; SFX.mm(); }
       if (M2.l) {
-        keyBinds[keycfgWho ? 'p2' : 'p1'] = defaultKeyBinds(keycfgWho ? 'p2' : 'p1');
+        keyBinds = defaultKeyBinds();
         saveKeys();
         keycfgMsg = 'PADRÕES RESTAURADOS'; keycfgMsgT = 120; SFX.tg();
       }
@@ -375,15 +337,15 @@ function stepKeyConfig(once) {
 
   if (once('Delete', 'Backspace', 'KeyX')) {
     if (keycfgSel >= KEY_ACTIONS.length) {
-      keyBinds[keycfgWho ? 'p2' : 'p1'] = defaultKeyBinds(keycfgWho ? 'p2' : 'p1');
+      keyBinds = defaultKeyBinds();
       saveKeys();
       keycfgMsg = 'PADRÕES RESTAURADOS'; keycfgMsgT = 120;
-    } else resetKeyBinding(keycfgWho, keycfgSel);
+    } else resetKeyBinding(keycfgSel);
     SFX.bk();
   }
   if (once('Enter', 'Space', 'KeyE')) {
     if (keycfgSel >= KEY_ACTIONS.length) {
-      keyBinds[keycfgWho ? 'p2' : 'p1'] = defaultKeyBinds(keycfgWho ? 'p2' : 'p1');
+      keyBinds = defaultKeyBinds();
       saveKeys();
       keycfgMsg = 'PADRÕES RESTAURADOS'; keycfgMsgT = 120;
     } else {
@@ -605,7 +567,7 @@ function draw() {
     x.imageSmoothingEnabled = true;
     if (I.title[0].width) x.drawImage(I.title[0], 59, 0, 362, 270);
     x.imageSmoothingEnabled = false;
-    r(59, 244, 362, 26, '#0d1020');
+    r(59, 228, 362, 42, '#0d1020');
     drawMenu();
     txt(
       D() === 'pad'

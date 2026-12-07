@@ -478,41 +478,27 @@ const KEY_ACTIONS = [
   { id: 'korg',  canon: 'KeyV',      label: 'KORG (TEMPO)' }
 ];
 const KEY_DEFAULTS = {
-  p1: {
-    up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
-    left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-    run: ['ShiftLeft'], jump: ['Space'], act: ['KeyE'],
-    atk: ['KeyJ'], atk2: ['KeyK'], item: ['KeyR'], heal: ['KeyQ'],
-    boost: ['KeyF'], dance: ['KeyT'], bomb: ['KeyB'], korg: ['KeyV']
-  },
-  p2: {
-    up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-    run: ['ShiftRight', 'ControlRight'], jump: ['Numpad0'],
-    act: ['Period', 'Enter', 'Numpad1'],
-    atk: ['Slash', 'KeyL', 'Semicolon', 'Numpad3', 'Insert'],
-    atk2: ['BracketRight', 'Backslash', 'NumpadDecimal'],
-    item: ['Comma', 'Numpad2'], heal: ['KeyU', 'Numpad4'],
-    boost: ['KeyO', 'Numpad5'], dance: ['KeyY', 'Numpad7'],
-    bomb: ['KeyI', 'Numpad6'], korg: ['KeyN', 'Numpad8']
-  }
+  up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+  run: ['ShiftLeft'], jump: ['Space'], act: ['KeyE'],
+  atk: ['KeyJ'], atk2: ['KeyK'], item: ['KeyR'], heal: ['KeyQ'],
+  boost: ['KeyF'], dance: ['KeyT'], bomb: ['KeyB'], korg: ['KeyV']
 };
-function defaultKeyBinds(who) {
+function defaultKeyBinds() {
   const out = {};
-  for (const a of KEY_ACTIONS) out[a.id] = (KEY_DEFAULTS[who][a.id] || []).slice();
+  for (const a of KEY_ACTIONS) out[a.id] = (KEY_DEFAULTS[a.id] || []).slice();
   return out;
 }
-let keyBinds = { p1: defaultKeyBinds('p1'), p2: defaultKeyBinds('p2') };
-let keycfgWho = 0, keycfgSel = 0, keycfgWait = 0, keycfgMsg = '', keycfgMsgT = 0;
+let keyBinds = defaultKeyBinds();
+let keycfgSel = 0, keycfgWait = 0, keycfgMsg = '', keycfgMsgT = 0;
 let keyQueue = [];
 try {
   const K = JSON.parse(localStorage.getItem('heroi_keys'));
-  if (K) for (const who of ['p1', 'p2']) {
-    if (!K[who]) continue;
-    for (const a of KEY_ACTIONS) {
-      const v = K[who][a.id];
-      if (Array.isArray(v)) keyBinds[who][a.id] = v.filter(s => typeof s === 'string' && s);
-      else if (typeof v === 'string' && v) keyBinds[who][a.id] = [v];
-    }
+  const src = K && K.p1 ? K.p1 : K;
+  if (src) for (const a of KEY_ACTIONS) {
+    const v = src[a.id];
+    if (Array.isArray(v)) keyBinds[a.id] = v.filter(s => typeof s === 'string' && s);
+    else if (typeof v === 'string' && v) keyBinds[a.id] = [v];
   }
 } catch (e) {}
 function saveKeys() {
@@ -540,44 +526,37 @@ function keyLabel(code) {
   if (code.startsWith('Numpad')) return 'NUM ' + code.slice(6);
   return code;
 }
-function applyKeyMap(raw, who, skip) {
+function applyKeyMap(raw) {
   const out = {};
-  const b = keyBinds[who];
   for (const a of KEY_ACTIONS) {
-    const codes = b[a.id] || [];
-    for (const code of codes) {
-      if (skip && skip.has(code)) continue;
+    for (const code of keyBinds[a.id] || []) {
       if (raw[code]) { out[a.canon] = 1; break; }
     }
   }
   return out;
 }
-function bindKey(who, idx, code) {
+function bindKey(idx, code) {
   const a = KEY_ACTIONS[idx];
   if (!a || !code) return;
-  const id = who ? 'p2' : 'p1', other = who ? 'p1' : 'p2';
-  const binds = keyBinds[id];
-  const old = (binds[a.id] || [])[0] || null;
+  const old = (keyBinds[a.id] || [])[0] || null;
   for (const b of KEY_ACTIONS) {
     if (b.id === a.id) continue;
-    const arr = binds[b.id] || [];
+    const arr = keyBinds[b.id] || [];
     const at = arr.indexOf(code);
     if (at >= 0) {
       arr.splice(at, 1);
       if (old && old !== code && !arr.includes(old)) arr.push(old);
     }
   }
-  binds[a.id] = [code];
+  keyBinds[a.id] = [code];
   saveKeys();
-  const shared = KEY_ACTIONS.some(b => (keyBinds[other][b.id] || []).includes(code));
-  keycfgMsg = keyLabel(code) + ' → ' + a.label + (shared ? '  (TAMBÉM NO ' + other.toUpperCase() + ')' : '');
+  keycfgMsg = keyLabel(code) + ' → ' + a.label;
   keycfgMsgT = 150;
 }
-function resetKeyBinding(who, idx) {
+function resetKeyBinding(idx) {
   const a = KEY_ACTIONS[idx];
   if (!a) return;
-  const id = who ? 'p2' : 'p1';
-  keyBinds[id][a.id] = (KEY_DEFAULTS[id][a.id] || []).slice();
+  keyBinds[a.id] = (KEY_DEFAULTS[a.id] || []).slice();
   saveKeys();
   keycfgMsg = 'PADRÃO: ' + a.label;
   keycfgMsgT = 120;
@@ -641,9 +620,6 @@ function poll() {
 
   const kbOn = mode != 2 || !gp, gpOn = mode != 1 && gp;
   const inGame = state === 'play' || state === 'ready' || state === 'shop';
-  const coopLocal = coop && !netRole;
-  const codesOf = who => new Set([].concat(...KEY_ACTIONS.map(a => keyBinds[who][a.id] || [])));
-  const p2codes = coopLocal ? codesOf('p2') : null;
 
   keys = {};
   const add1 = o => { for (const k in o) if (o[k]) keys[k] = 1; };
@@ -654,7 +630,7 @@ function poll() {
       if (kb[k]) keys[k] = 1;
     }
     if (inGame) {
-      add1(applyKeyMap(kb, 'p1', p2codes));
+      add1(applyKeyMap(kb));
       add1(ms);
       add1(pu);
     } else {
@@ -666,22 +642,10 @@ function poll() {
   }
   if (gpOn) add1(pk);
 
-  // Build normalized action keys for P2 (mirrors P1 action names!)
+  // P2 is the remote online player: the host applies the canonical keys sent by the guest.
   keys2 = {};
-  if (coop) {
-    if (typeof netRole !== 'undefined' && netRole === 'host') {
-      if (typeof remoteKeys2 !== 'undefined' && remoteKeys2) {
-        for (const k in remoteKeys2) if (remoteKeys2[k]) keys2[k] = 1;
-      }
-    } else {
-      if (kbOn) {
-        const mapped = applyKeyMap(kb, 'p2', null);
-        for (const k in mapped) if (mapped[k]) keys2[k] = 1;
-      }
-      if (gp2) {
-        for (const k in pk2) if (pk2[k]) keys2[k] = 1;
-      }
-    }
+  if (coop && typeof netRole !== 'undefined' && netRole === 'host' && typeof remoteKeys2 !== 'undefined' && remoteKeys2) {
+    for (const k in remoteKeys2) if (remoteKeys2[k]) keys2[k] = 1;
   }
 }
 

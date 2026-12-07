@@ -65,6 +65,7 @@ function netClose() {
   netPeer = null;
   netRole = null;
   netConnected = false;
+  coop = false;
   netErr = '';
   netStatus = '';
   remoteKeys2 = {};
