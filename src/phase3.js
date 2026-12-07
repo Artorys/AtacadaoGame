@@ -193,16 +193,22 @@ function aim3(pl) {
     const d = Math.hypot(tx - pl.x, ty - pl.y) || 1;
     return [(tx - pl.x) / d, (ty - pl.y) / d];
   }
-  let best = null, bd = 330;
+  let best = null, bd = 330, near = null, nd = 420;
   for (const m of T.m) {
     if (m.st === 'die') continue;
     const dx = m.x - pl.x, dy = m.y - pl.y, d = Math.hypot(dx, dy);
-    if (d < bd && (dx * pl.ax + dy * pl.ay) / (d || 1) > 0.45) {
+    if (!d) continue;
+    const dot = (dx * pl.ax + dy * pl.ay) / d;
+    if (d < bd && dot > 0.2) {
       bd = d;
-      best = [dx / (d || 1), dy / (d || 1)];
+      best = [dx / d, dy / d];
+    }
+    if (d < nd) {
+      nd = d;
+      near = [dx / d, dy / d];
     }
   }
-  return best || [pl.ax, pl.ay];
+  return best || near || [pl.ax, pl.ay];
 }
 
 function shoot3(X, Y, ax, ay, who, ownerIdx = 0) {

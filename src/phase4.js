@@ -70,16 +70,22 @@ function aim4(pl) {
     const d = Math.hypot(tx - pl.x, ty - pl.y) || 1;
     return [(tx - pl.x) / d, (ty - pl.y) / d];
   }
-  let tg = null, bd = 260;
+  let tg = null, bd = 280, near = null, nd = 420;
   for (const m of q.mon) {
     if (!m.on) continue;
     const dx = m.x - pl.x, dy = m.y - pl.y, d = Math.hypot(dx, dy);
-    if (d < bd && (dx * pl.ax + dy * pl.ay) / (d || 1) > 0.25) {
+    if (!d) continue;
+    const dot = (dx * pl.ax + dy * pl.ay) / d;
+    if (d < bd && dot > 0.2) {
       bd = d;
-      tg = [dx / (d || 1), dy / (d || 1)];
+      tg = [dx / d, dy / d];
+    }
+    if (d < nd) {
+      nd = d;
+      near = [dx / d, dy / d];
     }
   }
-  return tg || [pl.ax, pl.ay];
+  return tg || near || [pl.ax, pl.ay];
 }
 
 function stepOnePlayer4(pl, inp) {
