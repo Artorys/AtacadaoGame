@@ -2769,7 +2769,10 @@ const SHOP_IT = [
   ['REVÓLVER MAGNUM', 400, p => { const iv = getINV(p); iv.mag = 1; iv.eq.mag = 1; }, p => getINV(p).mag, null, 'FASE 4', 'Calibre pesado: dano x2 contra os mímicos e a Fonte do Depósito!'],
   ['ESPINGARDA', 600, p => { const iv = getINV(p); iv.shot = 1; iv.eq.shot = 1; }, p => getINV(p).shot, null, 'FASE 4', '3 tiros abertos + coronhada no botão K. Limpa o caminho na hora!'],
   ['FACÃO', 300, p => { const iv = getINV(p); iv.fac = 1; iv.eq.fac = 1; }, p => getINV(p).fac, null, 'FASE 4', 'Lâmina afiada para golpes corpo a corpo na tecla K sem gastar munição!'],
-  ['KORG MINILOGUE', 350, p => getINV(p).korg++, null, null, 'TODAS', 'Meu sintetizador favorito: congela o tempo por 3 segundos!'],
+  ['KORG MINILOGUE', 350, p => getINV(p).korg++, null, null, 'TODAS', 'Meu sintetizador favorito: congela o tempo por 3 segundos!']
+];
+
+const SHOP_MUS = [
   ['MÚSICA: IZ US', 500, p => { const iv = getINV(p); iv.sg.iz = 1; iv.sa.iz = 4; }, p => getINV(p).sg.iz, cycTrack('iz'), 'MÚSICA', 'Faixa clássica direto dos meus arquivos. Toca nas fases escolhidas!', 'iz'],
   ['BLACKBOX LIFE REC.', 500, p => { const iv = getINV(p); iv.sg.bb = 1; iv.sa.bb = 4; }, p => getINV(p).sg.bb, cycTrack('bb'), 'MÚSICA', 'Batida eletrônica pesada para enfrentar o depósito com estilo!', 'bb'],
   ['MÚSICA: DEXTER 8-BIT', 500, p => { const iv = getINV(p); iv.sg.dx = 1; iv.sa.dx = 4; }, p => getINV(p).sg.dx, cycTrack('dx'), 'MÚSICA', 'Tema sombrio em 8 bits para deixar o turno mais cirúrgico!', 'dx'],
@@ -2782,7 +2785,9 @@ const SHOP_CAT = [
   { ic: 'mag', n: 'REVÓLVER MAGNUM', d: 'Dano x2 · fase 4' },
   { ic: 'shot', n: 'ESPINGARDA', d: '3 tiros abertos · fase 4' },
   { ic: 'mach', n: 'FACÃO', d: 'Corpo a corpo · K / ]' },
-  { ic: 'korg', n: 'KORG', d: 'Para o tempo 3s · V / N' },
+  { ic: 'korg', n: 'KORG', d: 'Para o tempo 3s · V / N' }
+];
+const SHOP_MUS_CAT = [
   { ic: 'note', pc: '#9b6bff', n: 'IZ US', d: 'Música · clique p/ fase' },
   { ic: 'note', pc: '#35d6c0', n: 'BLACKBOX LIFE REC.', d: 'Música · clique p/ fase' },
   { ic: 'note', pc: '#e8433f', n: 'DEXTER 8-BIT', d: 'Música · clique p/ fase' },
@@ -2858,15 +2863,24 @@ function Tshop(s, X, Y, sz, col, al) {
   x.fillText(s, X, Y);
 }
 
-const shopN = () => shopTab ? SHOP_IVL.length : SHOP_IT.length;
+const canUseMusicShop = () => !(typeof netRole !== 'undefined' && netRole === 'guest');
+const shopTabs = () => canUseMusicShop() ? [0, 1, 2] : [0, 1];
+const shopN = () => shopTab === 1 ? SHOP_IVL.length : shopTab === 2 ? SHOP_MUS.length : SHOP_IT.length;
 const shopKy = i => shopTab + '_' + i;
 const shopTwoP = () => (typeof coop !== 'undefined' && coop && !(typeof netRole !== 'undefined' && netRole));
 const cardR = i => shopTwoP()
   ? ({ x: 126 + (i % 2) * 116, y: 55 + (i >> 1) * 45, w: 112, h: 44 })
   : ({ x: 138 + (i % 2) * 170, y: 55 + (i >> 1) * 45, w: 164, h: 44 });
-const tabR = tb => shopTwoP()
-  ? (tb ? { x: 210, y: 37, w: 86, h: 15 } : { x: 126, y: 37, w: 78, h: 15 })
-  : (tb ? { x: 222, y: 37, w: 104, h: 15 } : { x: 138, y: 37, w: 78, h: 15 });
+const tabR = tb => {
+  if (shopTwoP()) {
+    if (tb === 0) return { x: 126, y: 37, w: 60, h: 15 };
+    if (tb === 1) return { x: 190, y: 37, w: 82, h: 15 };
+    return { x: 276, y: 37, w: 70, h: 15 };
+  }
+  if (tb === 0) return { x: 138, y: 37, w: 70, h: 15 };
+  if (tb === 1) return { x: 214, y: 37, w: 92, h: 15 };
+  return { x: 312, y: 37, w: 92, h: 15 };
+};
 const pSwitchR = p => p ? { x: 382, y: 37, w: 42, h: 15 } : { x: 336, y: 37, w: 42, h: 15 };
 const startR = { x: 326, y: 289, w: 146, h: 24 };
 const inR = (R, a, b) => a >= R.x && a < R.x + R.w && b >= R.y && b < R.y + R.h;
@@ -2931,22 +2945,28 @@ function startFromShop() {
 }
 
 function buyShopItem(idx, pIdx) {
-  const it = SHOP_IT[idx], k = shopKy(idx);
+  if (shopTab === 2 && typeof netRole !== 'undefined' && netRole === 'guest') {
+    shopMsg = 'SOMENTE O HOST PODE ESCOLHER MÚSICAS';
+    shopMt = 120; beep(150, 0.2, 'sawtooth'); return;
+  }
+  if (shopTab === 2 && !canUseMusicShop()) return;
+  const it = shopTab === 2 ? SHOP_MUS[idx] : SHOP_IT[idx];
+  const k = shopKy(idx);
   const st = getST(pIdx);
   const tag = coop ? 'P' + (pIdx + 1) + ': ' : '';
   if (it[4] && it[3](pIdx)) {
     it[4](pIdx);
     const tr = it[7];
-    shopMsg = tag + 'MÚSICA ' + SN_LABEL(getINV(pIdx).sa[tr]);
+    shopMsg = (shopTab === 2 ? '' : tag) + 'MÚSICA ' + SN_LABEL(getINV(pIdx).sa[tr]);
     shopMt = 90;
     shopFl[k] = 14;
-    setRichardLine(tag + 'Track ajustada para ' + SN_LABEL(getINV(pIdx).sa[tr]) + '!', 140);
+    setRichardLine('Track ajustada para ' + SN_LABEL(getINV(pIdx).sa[tr]) + '!', 140);
   } else if (it[3] && it[3](pIdx)) {
     shopMsg = tag + 'JÁ POSSUI ESSE ITEM';
     shopMt = 90;
     beep(150, 0.15, 'sawtooth');
     shopShk[k] = 12;
-    setRichardLine(tag + 'já garantiu esse item! Veja na aba INVENTÁRIO.', 140);
+    setRichardLine((shopTab === 2 ? 'Essa música já é sua.' : tag + 'já garantiu esse item! Veja na aba INVENTÁRIO.'), 140);
   } else if (st.c < it[1]) {
     shopMsg = tag + 'MOEDAS INSUFICIENTES';
     shopMt = 90;
@@ -2958,7 +2978,7 @@ function buyShopItem(idx, pIdx) {
     st.c -= it[1];
     it[2](pIdx);
     persistShop();
-    shopMsg = tag + 'COMPRADO (' + it[0] + ')!';
+    shopMsg = (shopTab === 2 ? '' : tag) + 'COMPRADO (' + it[0] + ')!';
     shopMt = 75;
     beep(880, 0.1, 'square');
     beep(1175, 0.1, 'square', 0.08);
@@ -3001,7 +3021,12 @@ function invShopAct(idx, pIdx) {
     beep(700, 0.05, 'square');
   } else {
     const q = SHOP_IVL[idx].k;
-    if (iv.sg[q]) {
+    if (typeof netRole !== 'undefined' && netRole === 'guest') {
+      shopMsg = 'SOMENTE O HOST PODE ESCOLHER MÚSICAS';
+      shopMt = 120;
+      beep(150, 0.15, 'sawtooth');
+      shopShk[k] = 14;
+    } else if (iv.sg[q]) {
       cycTrack(q)(pIdx);
       shopMsg = tag + 'MÚSICA ' + SN_LABEL(iv.sa[q]);
       shopMt = 90;
@@ -3048,11 +3073,11 @@ function drawShopCard(i, sx, oy, al) {
   const k = shopKy(i), pu = 0.5 + 0.5 * Math.sin(shopTM / 7);
   let n, d, ic, pc, btnL, btnF, btnH, btnC, bic, price = null, cnt = 0, left = null, leftC = '#fff', own = false, lock = false, okmark = false, badge = '';
 
-  if (!shopTab) {
+  if (shopTab === 0) {
     const it = SHOP_IT[i], m = SHOP_CAT[i];
     n = m.n; d = m.d; ic = m.ic; pc = m.pc; badge = it[5];
     own = !!(it[3] && it[3](buyer));
-    const can = st.c >= it[1], mus = !!it[4];
+    const can = st.c >= it[1], mus = false;
     price = it[1];
     cnt = i === 0 || i === 1 ? iv.bombs : i === 5 ? iv.korg : 0;
     if (mus && own) {
@@ -3226,12 +3251,14 @@ function drawShop() {
   }
 
   // Tabs
-  for (let tb = 0; tb < 2; tb++) {
+  const tabs = shopTabs();
+  for (const tb of tabs) {
     const R = tabR(tb), a = tb === shopTab;
     r(R.x, R.y, R.w, R.h, '#0b0710');
     r(R.x + 1, R.y + 1, R.w - 2, R.h - 2, a ? '#ffd23f' : '#3a2d52');
     r(R.x + 2, R.y + 2, R.w - 4, R.h - 3, a ? '#4a3a70' : '#241c34');
-    Tshop(tb ? 'INVENTÁRIO' : 'LOJA', R.x + R.w / 2, R.y + 11, 7.5, a ? '#fff' : '#8f86ab', 'center');
+    const lab = tb === 2 ? 'MÚSICAS' : (tb ? 'INVENTÁRIO' : 'LOJA');
+    Tshop(lab, R.x + R.w / 2, R.y + 11, 7.2, a ? '#fff' : '#8f86ab', 'center');
     if (a) r(R.x + 2, R.y + R.h - 1, R.w - 4, 2, '#4a3a70');
   }
 
@@ -3402,7 +3429,7 @@ function stepShop(on) {
   if (M2.on) {
     for (let i = 0; i < N; i++) if (inR(cardR(i), M2.x, M2.y)) ov = i;
     if (inR(startR, M2.x, M2.y)) ov = N;
-    for (let tb = 0; tb < 2; tb++) if (inR(tabR(tb), M2.x, M2.y)) tv = tb;
+    for (const tb of shopTabs()) if (inR(tabR(tb), M2.x, M2.y)) tv = tb;
     if (twoP) {
       if (M2.x >= 6 && M2.x <= 120 && M2.y >= 56 && M2.y <= 228) pv = 0;
       if (M2.x >= 360 && M2.x <= 474 && M2.y >= 56 && M2.y <= 228) pv = 1;
@@ -3418,7 +3445,9 @@ function stepShop(on) {
 
   const doTab = () => {
     // Each player has their own local tab view.
-    setShopTab(1 - shopTab);
+    const tabs = shopTabs();
+    const idx = Math.max(0, tabs.indexOf(shopTab));
+    setShopTab(tabs[(idx + 1) % tabs.length]);
   };
   const doStart = () => {
     if (guest) { netSendShopAction({ a: 'start' }); shopMsg = 'AGUARDANDO O HOST INICIAR...'; shopMt = 120; SFX.mm(); return; }
@@ -3456,7 +3485,7 @@ function stepShop(on) {
 
   if (M2.l) {
     if (pv >= 0) { activeMouseBuyer = pv; SFX.mm(); }
-    else if (tv >= 0) doTab();
+    else if (tv >= 0) { if (tv !== shopTab) setShopTab(tv); else doTab(); }
     else if (ov >= 0) {
       if (ov >= N) doStart();
       else {
