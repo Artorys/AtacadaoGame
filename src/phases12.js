@@ -302,7 +302,7 @@ function stepOnePlayer12(pl, inp) {
   if (pl.run && pl.agil <= 0) pl.en = Math.max(0, pl.en - 0.22);
   else pl.en = Math.min(100, pl.en + (mv ? 0.03 : 0.12));
 
-  const jumpKeys = pl.idx === 0 ? ['KeyW', 'ArrowUp', 'Space'] : ['KeyW'];
+  const jumpKeys = pl.idx === 0 ? ['KeyW', 'ArrowUp', 'Space'] : ['KeyW', 'Space'];
   if (once(...jumpKeys) && pl.vy === 0 && pl.y >= ground() - 1 && !busy) {
     pl.vy = pl.agil > 0 ? -7.8 : -6.8;
     pl.sx = 0.85;

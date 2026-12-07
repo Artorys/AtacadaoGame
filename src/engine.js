@@ -457,6 +457,132 @@ const rum = (d = 120, s = 0.6, w = 0.3) => {
   try { gp.vibrationActuator && gp.vibrationActuator.playEffect('dual-rumble', { duration: d, strongMagnitude: s, weakMagnitude: w }); } catch (e) {}
 };
 
+// ===== REMAPPABLE KEYBOARD BINDINGS (P1 / P2) =====
+// Each action maps one or more physical KeyboardEvent.code values to the canonical
+// key the rest of the game already understands, so all gameplay logic stays intact.
+const KEY_ACTIONS = [
+  { id: 'up',    canon: 'KeyW',      label: 'CIMA' },
+  { id: 'down',  canon: 'KeyS',      label: 'BAIXO' },
+  { id: 'left',  canon: 'KeyA',      label: 'ESQUERDA' },
+  { id: 'right', canon: 'KeyD',      label: 'DIREITA' },
+  { id: 'run',   canon: 'ShiftLeft', label: 'CORRER' },
+  { id: 'jump',  canon: 'Space',     label: 'PULAR / ESQUIVA' },
+  { id: 'act',   canon: 'KeyE',      label: 'AÇÃO / INTERAGIR' },
+  { id: 'atk',   canon: 'KeyJ',      label: 'ATACAR' },
+  { id: 'atk2',  canon: 'KeyK',      label: 'ATAQUE 2' },
+  { id: 'item',  canon: 'KeyR',      label: 'ITEM / RECARGA' },
+  { id: 'heal',  canon: 'KeyQ',      label: 'CURA / ÁGUA' },
+  { id: 'boost', canon: 'KeyF',      label: 'TURBO / CAFÉ' },
+  { id: 'dance', canon: 'KeyT',      label: 'DANÇAR' },
+  { id: 'bomb',  canon: 'KeyB',      label: 'BOMBA' },
+  { id: 'korg',  canon: 'KeyV',      label: 'KORG (TEMPO)' }
+];
+const KEY_DEFAULTS = {
+  p1: {
+    up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
+    left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+    run: ['ShiftLeft'], jump: ['Space'], act: ['KeyE'],
+    atk: ['KeyJ'], atk2: ['KeyK'], item: ['KeyR'], heal: ['KeyQ'],
+    boost: ['KeyF'], dance: ['KeyT'], bomb: ['KeyB'], korg: ['KeyV']
+  },
+  p2: {
+    up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
+    run: ['ShiftRight', 'ControlRight'], jump: ['Numpad0'],
+    act: ['Period', 'Enter', 'Numpad1'],
+    atk: ['Slash', 'KeyL', 'Semicolon', 'Numpad3', 'Insert'],
+    atk2: ['BracketRight', 'Backslash', 'NumpadDecimal'],
+    item: ['Comma', 'Numpad2'], heal: ['KeyU', 'Numpad4'],
+    boost: ['KeyO', 'Numpad5'], dance: ['KeyY', 'Numpad7'],
+    bomb: ['KeyI', 'Numpad6'], korg: ['KeyN', 'Numpad8']
+  }
+};
+function defaultKeyBinds(who) {
+  const out = {};
+  for (const a of KEY_ACTIONS) out[a.id] = (KEY_DEFAULTS[who][a.id] || []).slice();
+  return out;
+}
+let keyBinds = { p1: defaultKeyBinds('p1'), p2: defaultKeyBinds('p2') };
+let keycfgWho = 0, keycfgSel = 0, keycfgWait = 0, keycfgMsg = '', keycfgMsgT = 0;
+let keyQueue = [];
+try {
+  const K = JSON.parse(localStorage.getItem('heroi_keys'));
+  if (K) for (const who of ['p1', 'p2']) {
+    if (!K[who]) continue;
+    for (const a of KEY_ACTIONS) {
+      const v = K[who][a.id];
+      if (Array.isArray(v)) keyBinds[who][a.id] = v.filter(s => typeof s === 'string' && s);
+      else if (typeof v === 'string' && v) keyBinds[who][a.id] = [v];
+    }
+  }
+} catch (e) {}
+function saveKeys() {
+  try { localStorage.setItem('heroi_keys', JSON.stringify(keyBinds)); } catch (e) {}
+}
+function keyLabel(code) {
+  if (!code) return '—';
+  const map = {
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+    Space: 'ESPAÇO', ShiftLeft: 'SHIFT ESQ', ShiftRight: 'SHIFT DIR',
+    ControlLeft: 'CTRL ESQ', ControlRight: 'CTRL DIR',
+    AltLeft: 'ALT ESQ', AltRight: 'ALT DIR',
+    Enter: 'ENTER', Escape: 'ESC', Tab: 'TAB', Backspace: 'BACKSPACE',
+    Delete: 'DEL', Insert: 'INS', Home: 'HOME', End: 'END',
+    PageUp: 'PGUP', PageDown: 'PGDN',
+    Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'",
+    BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+    Minus: '-', Equal: '=', Backquote: '`',
+    NumpadAdd: 'NUM+', NumpadSubtract: 'NUM-', NumpadMultiply: 'NUM*',
+    NumpadDivide: 'NUM/', NumpadDecimal: 'NUM.', NumpadEnter: 'NUM ENTER'
+  };
+  if (map[code]) return map[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'NUM ' + code.slice(6);
+  return code;
+}
+function applyKeyMap(raw, who, skip) {
+  const out = {};
+  const b = keyBinds[who];
+  for (const a of KEY_ACTIONS) {
+    const codes = b[a.id] || [];
+    for (const code of codes) {
+      if (skip && skip.has(code)) continue;
+      if (raw[code]) { out[a.canon] = 1; break; }
+    }
+  }
+  return out;
+}
+function bindKey(who, idx, code) {
+  const a = KEY_ACTIONS[idx];
+  if (!a || !code) return;
+  const id = who ? 'p2' : 'p1', other = who ? 'p1' : 'p2';
+  const binds = keyBinds[id];
+  const old = (binds[a.id] || [])[0] || null;
+  for (const b of KEY_ACTIONS) {
+    if (b.id === a.id) continue;
+    const arr = binds[b.id] || [];
+    const at = arr.indexOf(code);
+    if (at >= 0) {
+      arr.splice(at, 1);
+      if (old && old !== code && !arr.includes(old)) arr.push(old);
+    }
+  }
+  binds[a.id] = [code];
+  saveKeys();
+  const shared = KEY_ACTIONS.some(b => (keyBinds[other][b.id] || []).includes(code));
+  keycfgMsg = keyLabel(code) + ' → ' + a.label + (shared ? '  (TAMBÉM NO ' + other.toUpperCase() + ')' : '');
+  keycfgMsgT = 150;
+}
+function resetKeyBinding(who, idx) {
+  const a = KEY_ACTIONS[idx];
+  if (!a) return;
+  const id = who ? 'p2' : 'p1';
+  keyBinds[id][a.id] = (KEY_DEFAULTS[id][a.id] || []).slice();
+  saveKeys();
+  keycfgMsg = 'PADRÃO: ' + a.label;
+  keycfgMsgT = 120;
+}
+
 function readGamepad(g, out, pl) {
   if (!g) return;
   const b = i => g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.5);
@@ -514,20 +640,28 @@ function poll() {
   if (gp2) readGamepad(gp2, pk2, pl);
 
   const kbOn = mode != 2 || !gp, gpOn = mode != 1 && gp;
+  const inGame = state === 'play' || state === 'ready' || state === 'shop';
+  const coopLocal = coop && !netRole;
+  const codesOf = who => new Set([].concat(...KEY_ACTIONS.map(a => keyBinds[who][a.id] || [])));
+  const p2codes = coopLocal ? codesOf('p2') : null;
+
   keys = {};
   const add1 = o => { for (const k in o) if (o[k]) keys[k] = 1; };
   add1(tc);
   if (kbOn) {
-    if (coop && !netRole && (state === 'play' || state === 'ready' || state === 'shop')) {
-      // In Local Co-op play/shop, P1 strictly keeps left-side keyboard + mouse (so Arrow keys belong to P2!)
-      const p1Codes = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','KeyE','KeyR','KeyJ','KeyK','KeyQ','KeyF','KeyT','KeyB','KeyV','KeyP','Escape','KeyM','Tab'];
-      for (const c0 of p1Codes) if (kb[c0]) keys[c0] = 1;
+    // System keys always pass through: pause, mute, fullscreen, tabs, slots, shop digits.
+    for (const k of ['Enter', 'Escape', 'KeyP', 'KeyM', 'Tab', 'KeyG', 'KeyX', 'Delete', 'Backspace', 'Digit1', 'Digit2']) {
+      if (kb[k]) keys[k] = 1;
+    }
+    if (inGame) {
+      add1(applyKeyMap(kb, 'p1', p2codes));
       add1(ms);
       add1(pu);
     } else {
-      add1(kb);
-      add1(ms);
-      add1(pu);
+      // Menu navigation stays on the classic keys even after remapping gameplay.
+      for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyQ', 'KeyR']) {
+        if (kb[k]) keys[k] = 1;
+      }
     }
   }
   if (gpOn) add1(pk);
@@ -540,20 +674,10 @@ function poll() {
         for (const k in remoteKeys2) if (remoteKeys2[k]) keys2[k] = 1;
       }
     } else {
-      if (kb.ArrowLeft) keys2.KeyA = 1;
-      if (kb.ArrowRight) keys2.KeyD = 1;
-      if (kb.ArrowUp) keys2.KeyW = 1;
-      if (kb.ArrowDown) keys2.KeyS = 1;
-      if (kb.ShiftRight || kb.ControlRight || kb.Numpad0) { keys2.ShiftLeft = 1; keys2.Space = 1; }
-      if (kb.Period || kb.Enter || kb.Numpad1) keys2.KeyE = 1;
-      if (kb.Comma || kb.Numpad2) keys2.KeyR = 1;
-      if (kb.Slash || kb.KeyL || kb.Semicolon || kb.Numpad3 || kb.Insert) keys2.KeyJ = 1;
-      if (kb.BracketRight || kb.Backslash || kb.NumpadDecimal) keys2.KeyK = 1;
-      if (kb.KeyU || kb.Numpad4) keys2.KeyQ = 1;
-      if (kb.KeyO || kb.Numpad5) keys2.KeyF = 1;
-      if (kb.KeyI || kb.Numpad6) keys2.KeyB = 1;
-      if (kb.KeyY || kb.Numpad7) keys2.KeyT = 1;
-      if (kb.KeyN || kb.Numpad8) keys2.KeyV = 1;
+      if (kbOn) {
+        const mapped = applyKeyMap(kb, 'p2', null);
+        for (const k in mapped) if (mapped[k]) keys2[k] = 1;
+      }
       if (gp2) {
         for (const k in pk2) if (pk2[k]) keys2[k] = 1;
       }

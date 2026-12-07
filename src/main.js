@@ -72,10 +72,10 @@ function launchCurrentPhase(withCut = true) {
 }
 
 function stepMenu(once) {
-  const n = sub ? 6 : 6;
+  const n = sub ? 7 : 6;
   let ov = false;
   if (M2.on) {
-    const topY = sub ? 166 : 164, stepY = sub ? 14 : 15;
+    const topY = sub ? 158 : 164, stepY = sub ? 14 : 15;
     const i = Math.floor((M2.y - 20 - topY + 11) / stepY);
     if (M2.x > (sub ? 40 : 48) && M2.x < (sub ? 250 : 232) && i >= 0 && i < n) {
       ov = true;
@@ -95,8 +95,13 @@ function stepMenu(once) {
     else if (sel === 1 && ch) { vol = (vol + ch + 11) % 11; goAudio(); SFX.mm(); }
     else if (sel === 2 && ch) { diff = (diff + ch + 5) % 5; SFX.tg(); }
     else if (sel === 3 && ch) { mode = (mode + ch + 3) % 3; SFX.tg(); }
-    else if (sel === 4 && ch) { toggleFS(); SFX.tg(); }
-    else if (back || (sel === 5 && ok)) { sub = false; sel = 4; SFX.bk(); saveCfg(); }
+    else if (sel === 4 && ok) {
+      keycfgWho = 0; keycfgSel = 0; keycfgWait = 0; keycfgMsg = ''; keycfgMsgT = 0;
+      keyQueue.length = 0;
+      state = 'keys'; SFX.mm();
+    }
+    else if (sel === 5 && ch) { toggleFS(); SFX.tg(); }
+    else if (back || (sel === 6 && ok)) { sub = false; sel = 4; SFX.bk(); saveCfg(); }
     return;
   }
 
@@ -234,22 +239,162 @@ function drawSlots() {
 function drawMenu() {
   const MO = ['AUTO', 'TECLADO+MOUSE', 'CONTROLE'];
   if (sub) {
-    r(40, 148, 210, 100, '#14121c');
-    r(42, 150, 206, 96, '#1b2145');
+    r(40, 140, 210, 112, '#14121c');
+    r(42, 142, 206, 108, '#1b2145');
   } else {
     r(48, 149, 186, 104, '#14121c');
     r(50, 151, 182, 100, '#1b2145');
   }
   const hasAnySave = SL.some(Boolean) || !!saved;
   const l = sub
-    ? ['SOM: ' + (sound ? 'SIM' : 'NÃO'), 'VOLUME: ' + '|'.repeat(vol) + '.'.repeat(10 - vol), 'NÍVEL: ' + DIF[diff], 'JOGAR COM: ' + MO[mode], 'TELA CHEIA: ' + (isFS() ? 'SIM' : 'NÃO'), 'VOLTAR']
+    ? ['SOM: ' + (sound ? 'SIM' : 'NÃO'), 'VOLUME: ' + '|'.repeat(vol) + '.'.repeat(10 - vol), 'NÍVEL: ' + DIF[diff], 'JOGAR COM: ' + MO[mode], 'EDITAR TECLAS', 'TELA CHEIA: ' + (isFS() ? 'SIM' : 'NÃO'), 'VOLTAR']
     : ['1 JOGADOR', '2P CO-OP LOCAL', 'MULTIPLAYER ONLINE', 'CONTINUAR', 'OPÇÕES', 'SAIR'];
   l.forEach((q, i) => {
-    const y = (sub ? 166 : 164) + i * (sub ? 14 : 15), fs = sub ? 10 : 10;
+    const y = (sub ? 158 : 164) + i * (sub ? 14 : 15), fs = sub ? 10 : 10;
     const col = !sub && i === 3 && !hasAnySave ? '#6b7194' : i === sel ? '#ffd23f' : (!sub && i === 2 ? '#4ff0d0' : '#fff');
     txt(q, sub ? 60 : 72, y, fs, col, 'left');
     if (i === sel) txt('➜', (sub ? 46 : 58) + (t % 30 < 15 ? 1 : 0), y, fs, '#f47b20', 'left');
   });
+}
+
+// ===== KEY REBINDING SCREEN =====
+function keycfgTabs() {
+  return [
+    { x: 92, y: 40, w: 132, h: 20, who: 0 },
+    { x: 256, y: 40, w: 132, h: 20, who: 1 }
+  ];
+}
+function keycfgRows() {
+  return KEY_ACTIONS.map((a, i) => {
+    const col = i < 8 ? 0 : 1, row = i < 8 ? i : i - 8;
+    return { x: 24 + col * 224, y: 96 + row * 13, w: 208, h: 12, idx: i };
+  });
+}
+const keycfgResetRect = () => ({ x: 140, y: 204, w: 200, h: 20 });
+
+function drawKeyConfig() {
+  r(0, 0, 480, 320, '#0d1020');
+  txt('EDITAR TECLAS', 240, 26, 16, '#ffd23f');
+
+  const tabs = keycfgTabs();
+  tabs.forEach((tab, i) => {
+    const on = keycfgWho === i;
+    r(tab.x, tab.y, tab.w, tab.h, on ? '#f47b20' : '#14121c');
+    r(tab.x + 1, tab.y + 1, tab.w - 2, tab.h - 2, on ? '#2a3470' : '#1b2145');
+    txt('JOGADOR ' + (i + 1), tab.x + tab.w / 2, tab.y + 14, 11, on ? '#ffd23f' : '#9fb0d8');
+  });
+
+  txt('TAB / R: TROCAR JOGADOR   ·   ↑↓ / W S: ESCOLHER', 240, 76, 8, '#9fb0d8');
+  txt('ENTER: DEFINIR TECLA   ·   DEL / X: PADRÃO   ·   ESC: SALVAR E VOLTAR', 240, 88, 8, '#9fb0d8');
+
+  const binds = keyBinds[keycfgWho ? 'p2' : 'p1'];
+  keycfgRows().forEach(row => {
+    const a = KEY_ACTIONS[row.idx], on = row.idx === keycfgSel;
+    r(row.x, row.y, row.w, row.h, on ? '#2a3470' : '#14121c');
+    if (on) r(row.x, row.y, row.w, 1, '#f47b20');
+    txt(a.label, row.x + 8, row.y + 9, 8, on ? '#ffd23f' : '#eef3ff', 'left');
+    const keys = binds[a.id] || [];
+    txt(keys.length ? keys.map(keyLabel).join(' / ') : '—', row.x + row.w - 8, row.y + 9, 8, on ? '#4ff0d0' : '#8fe4ff', 'right');
+  });
+
+  const rr = keycfgResetRect(), ron = keycfgSel === KEY_ACTIONS.length;
+  r(rr.x, rr.y, rr.w, rr.h, ron ? '#f47b20' : '#14121c');
+  r(rr.x + 1, rr.y + 1, rr.w - 2, rr.h - 2, ron ? '#2a3470' : '#1b2145');
+  txt('RESTAURAR PADRÃO DO JOGADOR ' + (keycfgWho + 1), rr.x + rr.w / 2, rr.y + 14, 8.5, ron ? '#ffd23f' : '#fff');
+
+  if (keycfgWait) {
+    r(0, 0, 480, 320, 'rgba(5,7,14,0.78)');
+    r(88, 112, 304, 96, '#14121c');
+    r(90, 114, 300, 92, '#2a355c');
+    r(92, 116, 296, 88, '#11162a');
+    txt('PRESSIONE UMA TECLA', 240, 146, 13, '#ffd23f');
+    txt(KEY_ACTIONS[keycfgSel] ? KEY_ACTIONS[keycfgSel].label : '', 240, 168, 10, '#4ff0d0');
+    txt('ESC: cancelar', 240, 190, 8, '#9fb0d8');
+  } else {
+    if (keycfgMsgT > 0 && keycfgMsg) txt(keycfgMsg, 240, 240, 9, '#7dff9a');
+    txt('DICA: se a tecla já estiver em uso, as duas ações trocam de lugar.', 240, 262, 7.5, '#6b7194');
+    txt('SETAS / WASD continuam funcionando nos menus.', 240, 274, 7.5, '#6b7194');
+    txt('RESERVADAS: ESC · P · M · G · TAB · F1-F12', 240, 288, 7.5, '#6b7194');
+  }
+}
+
+function stepKeyConfig(once) {
+  if (keycfgMsgT > 0) keycfgMsgT--;
+  if (keycfgWait) {
+    while (keyQueue.length) {
+      const code = keyQueue.shift();
+      if (code === 'Escape') { keycfgWait = 0; SFX.bk(); return; }
+      if (/^F\d+$/.test(code) || ['KeyP', 'KeyM', 'KeyG', 'Tab'].includes(code)) {
+        keycfgWait = 0;
+        keycfgMsg = keyLabel(code) + ' É RESERVADA'; keycfgMsgT = 120;
+        SFX.bk();
+        return;
+      }
+      if (['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(code)) continue;
+      bindKey(keycfgWho, keycfgSel, code);
+      keycfgWait = 0;
+      SFX.tg();
+      return;
+    }
+    return;
+  }
+
+  const total = KEY_ACTIONS.length + 1;
+  const side = (once('KeyD', 'ArrowRight') ? 1 : 0) - (once('KeyA', 'ArrowLeft') ? 1 : 0);
+  if (once('Tab', 'KeyR') || side) { keycfgWho = 1 - keycfgWho; keycfgSel = 0; SFX.tg(); }
+  if (once('KeyW', 'ArrowUp')) { keycfgSel = (keycfgSel + total - 1) % total; SFX.mm(); }
+  if (once('KeyS', 'ArrowDown')) { keycfgSel = (keycfgSel + 1) % total; SFX.mm(); }
+
+  if (M2.on) {
+    const tabs = keycfgTabs();
+    tabs.forEach(tab => {
+      if (M2.x >= tab.x && M2.x <= tab.x + tab.w && M2.y >= tab.y && M2.y <= tab.y + tab.h) {
+        if (M2.moved && keycfgWho !== tab.who) { keycfgWho = tab.who; keycfgSel = 0; SFX.tg(); }
+        if (M2.l) { keycfgWho = tab.who; keycfgSel = 0; }
+      }
+    });
+    keycfgRows().forEach(row => {
+      if (M2.x >= row.x && M2.x <= row.x + row.w && M2.y >= row.y && M2.y <= row.y + row.h) {
+        if (M2.moved && keycfgSel !== row.idx) { keycfgSel = row.idx; SFX.mm(); }
+        if (M2.l) {
+          keycfgSel = row.idx; keycfgWait = 1; keyQueue.length = 0; keycfgMsgT = 0;
+          SFX.mm();
+        }
+      }
+    });
+    const rr = keycfgResetRect();
+    if (M2.x >= rr.x && M2.x <= rr.x + rr.w && M2.y >= rr.y && M2.y <= rr.y + rr.h) {
+      if (M2.moved && keycfgSel !== KEY_ACTIONS.length) { keycfgSel = KEY_ACTIONS.length; SFX.mm(); }
+      if (M2.l) {
+        keyBinds[keycfgWho ? 'p2' : 'p1'] = defaultKeyBinds(keycfgWho ? 'p2' : 'p1');
+        saveKeys();
+        keycfgMsg = 'PADRÕES RESTAURADOS'; keycfgMsgT = 120; SFX.tg();
+      }
+    }
+  }
+
+  if (once('Delete', 'Backspace', 'KeyX')) {
+    if (keycfgSel >= KEY_ACTIONS.length) {
+      keyBinds[keycfgWho ? 'p2' : 'p1'] = defaultKeyBinds(keycfgWho ? 'p2' : 'p1');
+      saveKeys();
+      keycfgMsg = 'PADRÕES RESTAURADOS'; keycfgMsgT = 120;
+    } else resetKeyBinding(keycfgWho, keycfgSel);
+    SFX.bk();
+  }
+  if (once('Enter', 'Space', 'KeyE')) {
+    if (keycfgSel >= KEY_ACTIONS.length) {
+      keyBinds[keycfgWho ? 'p2' : 'p1'] = defaultKeyBinds(keycfgWho ? 'p2' : 'p1');
+      saveKeys();
+      keycfgMsg = 'PADRÕES RESTAURADOS'; keycfgMsgT = 120;
+    } else {
+      keycfgWait = 1; keyQueue.length = 0; keycfgMsgT = 0;
+    }
+    SFX.mm();
+  }
+  if (once('Escape') || M2.r) {
+    saveKeys();
+    sub = true; sel = 4; state = 'title'; SFX.bk();
+  }
 }
 
 function drawCutscene(arr, totalFrames, maxT, label) {
@@ -361,6 +506,7 @@ function step() {
   }
 
   if (state === 'title') { stepMenu(once); return done(); }
+  if (state === 'keys') { stepKeyConfig(once); return done(); }
   if (state === 'online') { stepOnlineLobby(once); return done(); }
   if (state === 'slots') { stepSlots(once); return done(); }
   if (state === 'exit') { if (once('Enter', 'Space', 'KeyE', 'Escape') || M2.l || M2.r) toMenu(); return done(); }
@@ -475,6 +621,8 @@ function draw() {
     drawOnlineLobby();
   } else if (state === 'slots') {
     drawSlots();
+  } else if (state === 'keys') {
+    drawKeyConfig();
   } else if (state === 'exit') {
     r(0, 0, 480, 320, '#0d1020');
     txt('OBRIGADO POR JOGAR!', 240, 150, 20, '#ffd23f');
@@ -587,6 +735,10 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
   goAudio();
   dev = 'kb';
+  if (!e.repeat) {
+    keyQueue.push(e.code);
+    if (keyQueue.length > 8) keyQueue.shift();
+  }
   if (e.code === 'KeyG' && !e.repeat) toggleFS();
   if (e.code === 'KeyJ' && !ms.KeyJ) M2.playActive = false;
   kb[e.code] = true;
