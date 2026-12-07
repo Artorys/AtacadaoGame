@@ -4123,12 +4123,14 @@ function initNetDomHandlers() {
 'use strict';
 
 let korgFxT = 0;
+let storySub = false;
 
 function toMenu() {
   if (typeof netClose === 'function' && netRole) netClose();
   state = 'title';
   sel = 0;
   sub = false;
+  storySub = false;
   paused = false;
   clearRadio();
   try { VD.pause(); } catch (e) {}
@@ -4191,12 +4193,15 @@ function launchCurrentPhase(withCut = true) {
 }
 
 function stepMenu(once) {
-  const n = sub ? 7 : 4;
+  const n = sub ? 7 : (storySub ? 3 : 4);
   let ov = false;
   if (M2.on) {
-    const topY = sub ? 158 : 176, stepY = sub ? 14 : 15;
+    const topY = sub ? 158 : (storySub ? 176 : 176);
+    const stepY = sub ? 14 : 15;
     const i = Math.floor((M2.y - 20 - topY + 11) / stepY);
-    if (M2.x > (sub ? 40 : 48) && M2.x < (sub ? 250 : 232) && i >= 0 && i < n) {
+    const left = sub ? 40 : 48;
+    const right = sub ? 250 : 232;
+    if (M2.x > left && M2.x < right && i >= 0 && i < n) {
       ov = true;
       if (M2.moved && i !== sel) { sel = i; SFX.mm(); }
     }
@@ -4224,14 +4229,37 @@ function stepMenu(once) {
     return;
   }
 
+  if (storySub) {
+    if (back) { storySub = false; sel = 0; SFX.bk(); return; }
+    if (!ok) return;
+    jingle([660, 990], 'square');
+    if (sel === 0) {
+      coop = false;
+      slotMode = 'new';
+      state = 'slots';
+      sS = Math.max(0, curSlot);
+      slotConfirm = -1;
+      storySub = false;
+    } else if (sel === 1) {
+      coop = false;
+      slotMode = 'load';
+      state = 'slots';
+      sS = Math.max(0, curSlot);
+      slotConfirm = -1;
+      storySub = false;
+    } else {
+      storySub = false;
+      sel = 0;
+      SFX.bk();
+    }
+    return;
+  }
+
   if (!ok) return;
   jingle([660, 990], 'square');
   if (sel === 0) {
-    coop = false;
-    slotMode = 'new';
-    state = 'slots';
-    sS = Math.max(0, curSlot);
-    slotConfirm = -1;
+    storySub = true;
+    sel = 0;
   } else if (sel === 1) {
     state = 'online';
     netLobbyMode = 0;
@@ -4349,16 +4377,21 @@ function drawMenu() {
   if (sub) {
     r(40, 140, 210, 112, '#14121c');
     r(42, 142, 206, 108, '#1b2145');
+  } else if (storySub) {
+    r(48, 158, 186, 62, '#14121c');
+    r(50, 160, 182, 58, '#1b2145');
   } else {
     r(48, 158, 186, 78, '#14121c');
     r(50, 160, 182, 74, '#1b2145');
   }
   const l = sub
     ? ['SOM: ' + (sound ? 'SIM' : 'NÃO'), 'VOLUME: ' + '|'.repeat(vol) + '.'.repeat(10 - vol), 'NÍVEL: ' + DIF[diff], 'JOGAR COM: ' + MO[mode], 'EDITAR TECLAS', 'TELA CHEIA: ' + (isFS() ? 'SIM' : 'NÃO'), 'VOLTAR']
-    : ['JOGAR HISTÓRIA', 'JOGAR ONLINE', 'OPÇÕES', 'SAIR'];
+    : (storySub
+      ? ['NOVO JOGO', 'CARREGAR JOGO', 'VOLTAR']
+      : ['JOGAR HISTÓRIA', 'JOGAR ONLINE', 'OPÇÕES', 'SAIR']);
   l.forEach((q, i) => {
     const y = (sub ? 158 : 176) + i * (sub ? 14 : 15), fs = 10;
-    const col = i === sel ? '#ffd23f' : (!sub && i === 1 ? '#4ff0d0' : '#fff');
+    const col = i === sel ? '#ffd23f' : (!sub && !storySub && i === 1 ? '#4ff0d0' : '#fff');
     txt(q, sub ? 60 : 72, y, fs, col, 'left');
     if (i === sel) txt('➜', (sub ? 46 : 58) + (t % 30 < 15 ? 1 : 0), y, fs, '#f47b20', 'left');
   });
