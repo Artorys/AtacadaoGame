@@ -2925,7 +2925,7 @@ function setShopTab(tb) {
   shopFl = {};
   beep(520, 0.05, 'square');
   SFX.mm();
-  setRichardLine(tb ? 'Inventário individual de cada jogador!' : 'Dê uma olhada nas ofertas do subsolo!', 150);
+  setRichardLine(tb === 2 ? 'Músicas! Compre uma faixa e escolha em qual fase ela toca.' : tb ? 'Inventário individual de cada jogador!' : 'Dê uma olhada nas ofertas do subsolo!', 150);
 }
 
 function spawnCoins(i, pIdx) {
@@ -3088,6 +3088,22 @@ function drawShopCard(i, sx, oy, al) {
     } else if (own) {
       btnL = 'COMPRADO'; btnF = '#4a4a5a'; btnH = '#6b6b7d'; btnC = '#c9ccd6';
       okmark = true; price = null; left = 'VER INVENTÁRIO'; leftC = '#9fb0d8';
+    } else if (can) {
+      btnL = 'COMPRAR'; btnF = '#1d8a45'; btnH = '#4ee08a'; btnC = '#fff';
+    } else {
+      btnL = 'SEM MOEDAS'; btnF = '#6b2a2a'; btnH = '#a24040'; btnC = '#ffb0a8';
+      bic = 'lock'; lock = true;
+    }
+  } else if (shopTab === 2) {
+    const it = SHOP_MUS[i], m = SHOP_MUS_CAT[i];
+    n = m.n; d = m.d; ic = m.ic; pc = m.pc; badge = it[5];
+    own = !!(it[3] && it[3](buyer));
+    const can = st.c >= it[1];
+    price = it[1];
+    if (own) {
+      btnL = SN_LABEL(iv.sa[it[7]]);
+      btnF = '#1f8f86'; btnH = '#35d6c0'; btnC = '#fff';
+      okmark = true; price = null; left = 'TROCAR FASE'; leftC = '#7dff9a';
     } else if (can) {
       btnL = 'COMPRAR'; btnF = '#1d8a45'; btnH = '#4ee08a'; btnC = '#fff';
     } else {
@@ -3457,7 +3473,8 @@ function stepShop(on) {
   const doAct = (idx, pIdx) => {
     if (idx >= N) { doStart(); return; }
     if (guest) { netSendShopAction({ a: shopTab ? 'inv' : 'buy', i: idx }); SFX.mm(); return; }
-    if (shopTab) invShopAct(idx, pIdx);
+    if (shopTab === 2) buyShopItem(idx, pIdx, 2);
+    else if (shopTab) invShopAct(idx, pIdx);
     else buyShopItem(idx, pIdx);
   };
 
@@ -3465,16 +3482,18 @@ function stepShop(on) {
     const in1 = makePlayerInput(0), in2 = makePlayerInput(1);
     shopSel = moveGridCursor(shopSel, in1.once, N);
     shopSel2 = moveGridCursor(shopSel2, in2.once, N);
-    if (in1.once('KeyR', 'Tab') || in2.once('KeyR') || M2.r) setShopTab(1 - shopTab);
+    if (in1.once('KeyR', 'Tab') || in2.once('KeyR') || M2.r) doTab();
     if (in1.once('Space', 'KeyE', 'KeyJ')) {
       activeMouseBuyer = 0;
       if (shopSel >= N) startFromShop();
+      else if (shopTab === 2) buyShopItem(shopSel, 0, 2);
       else if (shopTab) invShopAct(shopSel, 0);
       else buyShopItem(shopSel, 0);
     }
     if (in2.once('KeyE', 'KeyJ')) {
       activeMouseBuyer = 1;
       if (shopSel2 >= N) startFromShop();
+      else if (shopTab === 2) buyShopItem(shopSel2, 1, 2);
       else if (shopTab) invShopAct(shopSel2, 1);
       else buyShopItem(shopSel2, 1);
     }
