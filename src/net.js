@@ -258,10 +258,10 @@ function buildNetSnapshot() {
   };
 
   if (state === 'shop') {
+    // Cursor, tab and feedback are local to each player: never send them.
+    // Only the coin counters and the phase-start animation are shared.
     pkt.shop = {
-      tab: shopTab, sel1: shopSel, sel2: shopSel2,
-      dispC, dispC2, msg: shopMsg, mt: shopMt,
-      rSay: richardSay, rSayT: richardSayT,
+      dispC, dispC2,
       openT: shopOpenT, closeT: shopCloseT
     };
   }
@@ -290,9 +290,15 @@ function netShopAction(msg, pIdx) {
   const sel = (msg.i | 0);
   // Tab is local-only per player UI (do not sync). Music tab is host-only.
   if (msg.a === 'tab') return;
-  if (msg.a === 'start') { if (typeof startFromShop === 'function') startFromShop(); return; }
-  if (msg.a === 'buy') { if (typeof buyShopItem === 'function') buyShopItem(sel, pIdx, 0); return; }
-  if (msg.a === 'inv') { if (typeof invShopAct === 'function') invShopAct(sel, pIdx); return; }
+  const run = () => {
+    if (msg.a === 'start') { if (typeof startFromShop === 'function') startFromShop(); return; }
+    if (msg.a === 'buy') { if (typeof buyShopItem === 'function') buyShopItem(sel, pIdx, 0); return; }
+    if (msg.a === 'inv') { if (typeof invShopAct === 'function') invShopAct(sel, pIdx); return; }
+  };
+  // Hide the guest's feedback (messages, flashes, sounds, flying coins) on the
+  // host's screen: the guest already showed it locally.
+  if (typeof shopWithRemoteFb === 'function') shopWithRemoteFb(run);
+  else run();
 }
 
 function netSendState(force = false) {
@@ -355,18 +361,10 @@ function applyNetSnapshot(d) {
   if (Array.isArray(d.ev)) d.ev.forEach(playNetEvent);
 
   if (d.shop) {
-    // Keep each player's shop UI local (separate screens/interactions).
-    if (!(typeof netRole !== 'undefined' && netRole === 'guest')) {
-      shopTab = d.shop.tab;
-      shopSel = d.shop.sel1;
-      shopSel2 = d.shop.sel2;
-      shopMsg = d.shop.msg;
-      shopMt = d.shop.mt;
-    }
+    // Cursor, tab, messages and card effects are per-player and stay local.
+    // Only shared counters and the shop open/close animation are synced.
     dispC = d.shop.dispC;
     dispC2 = d.shop.dispC2;
-    richardSay = d.shop.rSay;
-    richardSayT = d.shop.rSayT;
     shopOpenT = d.shop.openT;
     shopCloseT = d.shop.closeT;
     shopTM++;

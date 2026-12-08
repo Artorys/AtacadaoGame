@@ -12,6 +12,29 @@ let shopReady1 = false, shopReady2 = false;
 const shopSelf = () => (typeof netRole !== 'undefined' && netRole === 'guest') ? 1 : 0;
 const shopOnline = () => (typeof netRole !== 'undefined' && !!netRole);
 
+// Online: the host executes the guest's action (it owns the authoritative
+// inventory), but the feedback must appear only on the guest's screen. This
+// runs the action with a throwaway shop UI state so nothing leaks to the host.
+function shopWithRemoteFb(fn) {
+  if (!(typeof netRole !== 'undefined' && netRole === 'host')) return fn();
+  const saved = {
+    shopMsg, shopMt, shopShk, shopFl, shopPressT, shopPressI,
+    coinsP, richardSay, richardSayT, shopRemoteMute
+  };
+  shopMsg = ''; shopMt = 0; shopShk = {}; shopFl = {};
+  shopPressT = 0; shopPressI = -1; coinsP = [];
+  richardSay = ''; richardSayT = 0; shopRemoteMute = true;
+  try {
+    return fn();
+  } finally {
+    shopMsg = saved.shopMsg; shopMt = saved.shopMt;
+    shopShk = saved.shopShk; shopFl = saved.shopFl;
+    shopPressT = saved.shopPressT; shopPressI = saved.shopPressI;
+    coinsP = saved.coinsP; richardSay = saved.richardSay;
+    richardSayT = saved.richardSayT; shopRemoteMute = saved.shopRemoteMute;
+  }
+}
+
 const SHOP_IT = [
   ['BOMBA x1', 80, p => getINV(p).bombs++, null, null, 'F3/F4', 'Uma explosão limpa qualquer corredor. Cuidado para não ficar perto!'],
   ['PACOTE 3 BOMBAS', 200, p => getINV(p).bombs += 3, null, null, 'F3/F4', 'Três bombas pelo preço de duas e meia. Negócio de patrão!'],
@@ -586,8 +609,6 @@ function drawShop() {
     drawPlayerPanel(me, 10, 118);
   }
 
-  if (richardSayT > 0 && shopMt <= 0) richardSayT--;
-
   for (let i = 0; i < N; i++) {
     const ei = Math.min(1, Math.max(0, (shopOpenT - i * 2) / 16));
     const oy = (1 - ei) * 10, k = shopKy(i);
@@ -605,7 +626,6 @@ function drawShop() {
     Tshop('MOCHILA: ' + nit + (nit === 1 ? ' ITEM' : ' ITENS') + ' · R: ABA · ESC: IR P/ FASE', 8, 297, 6.5, '#8fe4ff');
   }
   if (shopMt > 0) {
-    shopMt--;
     Tshop(shopMsg, 8, 311, 7.5, '#ff9f43');
   } else if (richardSayT > 0 && richardSay) {
     Tshop('RICHARD: "' + richardSay.slice(0, 52) + (richardSay.length > 52 ? '...' : '"'), 8, 311, 6.5, '#ffd9a0');
@@ -656,6 +676,8 @@ function stepShop(on) {
   shopTM++;
   if (shopOpenT < 40) shopOpenT++;
   if (shopPressT > 0) shopPressT--;
+  if (shopMt > 0) shopMt--;
+  if (richardSayT > 0 && shopMt <= 0) richardSayT--;
   if (shopBump > 0) shopBump--;
   if (shopBump2 > 0) shopBump2--;
   for (const k in shopShk) if (--shopShk[k] <= 0) delete shopShk[k];
@@ -721,7 +743,15 @@ function stepShop(on) {
   };
   const doAct = (idx, pIdx) => {
     if (idx >= N) { doStart(); return; }
-    if (guest) { netSendShopAction({ a: shopTab ? 'inv' : 'buy', i: idx }); SFX.mm(); return; }
+    if (guest) {
+      // Show this player's own feedback immediately; the host only validates
+      // and applies the authoritative result (synced by snapshots).
+      if (shopTab === 2) buyShopItem(idx, pIdx, 2);
+      else if (shopTab) invShopAct(idx, pIdx);
+      else buyShopItem(idx, pIdx);
+      netSendShopAction({ a: shopTab ? 'inv' : 'buy', i: idx });
+      return;
+    }
     if (shopTab === 2) buyShopItem(idx, pIdx, 2);
     else if (shopTab) invShopAct(idx, pIdx);
     else buyShopItem(idx, pIdx);

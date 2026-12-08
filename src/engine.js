@@ -399,8 +399,10 @@ function goAudio() {
   } catch (e) {}
 }
 
+let shopRemoteMute = false; // true while shop.js applies the other player's action
 function beep(f, d = 0.1, ty = 'square', when = 0, v = 0.05, sl = 0) {
   if (!sound || !ac) return;
+  if (shopRemoteMute) return;
   const T0 = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
   o.type = ty;
   o.frequency.setValueAtTime(f, T0);
