@@ -332,6 +332,7 @@ window.__ms = MS;
 let CUR_MS = null;
 
 function vzp(k) {
+  if (typeof netEmit === 'function') netEmit('vz', [k]);
   if (!sound || Object.values(VA).some(q => !q.paused && !q.ended)) return;
   const q = VA[k];
   if (!q) return;
@@ -342,6 +343,7 @@ function vzp(k) {
 }
 
 function sfxp(k, v = 1, blk = false) {
+  if (typeof netEmit === 'function') netEmit('sfx', [k, v, blk]);
   if (!sound) return;
   const q = SA[k];
   if (!q) return;
@@ -3582,11 +3584,21 @@ function genRoomCode() {
   return out;
 }
 
-function netEmit(ev) {
-  if (netRole === 'host' && netConnected) netEvents.push(ev);
+function netEmit(ev, args) {
+  if (netRole === 'host' && netConnected) {
+    netEvents.push(args !== undefined ? { e: ev, a: args } : ev);
+  }
 }
 
 function playNetEvent(ev) {
+  // Newer events carry the original arguments (volume, speech length, etc.).
+  if (ev && typeof ev === 'object') {
+    const name = ev.e, args = Array.isArray(ev.a) ? ev.a : [];
+    if (name === 'vz') vzp(...args);
+    else if (name === 'sfx') sfxp(...args);
+    else if (typeof SFX[name] === 'function') SFX[name](...args);
+    return;
+  }
   if (ev === 'at') SFX.at();
   else if (ev === 'hu') SFX.hu();
   else if (ev === 'mh') SFX.mh();
@@ -3595,6 +3607,10 @@ function playNetEvent(ev) {
   else if (ev === 'bo') SFX.bo();
   else if (ev === 'jp') SFX.jp();
   else if (ev === 'mm') SFX.mm();
+  else if (ev === 'dlg') SFX.dlg();
+  else if (ev === 'sp') SFX.sp();
+  else if (ev === 'sg') SFX.sg();
+  else if (ev === 'ms') SFX.ms();
   else if (ev === 'buy') { beep(880, 0.1, 'square'); beep(1175, 0.1, 'square', 0.08); }
   else if (ev === 'clear') jingle([523, 659, 784, 1047, 784, 1047], 'square');
   else if (ev === 'over') jingle([392, 330, 262, 196, 131], 'sawtooth');
@@ -4043,9 +4059,11 @@ function stepOnlineLobby(once) {
 }
 
 function initNetDomHandlers() {
-  for (const ev of ['at', 'hu', 'mh', 'md', 'dr', 'bo', 'jp']) {
+  // Effects the host simulates must also be heard by the guest, including NPC
+  // speech, radio chatter, footsteps and monster sounds.
+  for (const ev of ['at', 'hu', 'mh', 'md', 'dr', 'bo', 'jp', 'dlg', 'sp', 'sg', 'ss', 'mst', 'gr', 'ms']) {
     const orig = SFX[ev];
-    SFX[ev] = (...a) => { netEmit(ev); return orig(...a); };
+    SFX[ev] = (...a) => { netEmit(ev, a); return orig(...a); };
   }
   const copyBtn = document.getElementById('net-copy-btn');
   if (copyBtn) {

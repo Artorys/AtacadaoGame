@@ -305,6 +305,7 @@ window.__ms = MS;
 let CUR_MS = null;
 
 function vzp(k) {
+  if (typeof netEmit === 'function') netEmit('vz', [k]);
   if (!sound || Object.values(VA).some(q => !q.paused && !q.ended)) return;
   const q = VA[k];
   if (!q) return;
@@ -315,6 +316,7 @@ function vzp(k) {
 }
 
 function sfxp(k, v = 1, blk = false) {
+  if (typeof netEmit === 'function') netEmit('sfx', [k, v, blk]);
   if (!sound) return;
   const q = SA[k];
   if (!q) return;
