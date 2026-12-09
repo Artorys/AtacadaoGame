@@ -243,6 +243,10 @@ function persistShop() {
     try { savePartnerInventory(netPartnerId); } catch (e) {}
   }
   if (curSlot >= 0 && SL[curSlot]) {
+    SL[curSlot].lv = lv;
+    SL[curSlot].score = score;
+    SL[curSlot].diff = diff;
+    SL[curSlot].ts = Date.now();
     SL[curSlot].ST = { ...SHOP_ST };
     SL[curSlot].INV = cloneInvData(INV);
     SL[curSlot].ST2 = { ...SHOP_ST2 };

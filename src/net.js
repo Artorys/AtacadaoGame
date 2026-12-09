@@ -13,6 +13,9 @@ let remoteMouse2 = null; // {x,y,active} from guest for P2 mouse aim
 let netEvents = [];
 let netTick = 0;
 let netLobbyMode = 0; // 0 = choose create/join, 1 = host waiting, 2 = guest joining
+let netPendingSlot = -1;   // save slot chosen by the host before the guest connects
+let netPendingResume = false; // true = load that slot, false = start a new game in it
+let netResumed = false;    // true while this session is a loaded save
 
 const PEER_PREFIX = 'heroi-atacadao-';
 
@@ -86,6 +89,9 @@ function netClose() {
   remoteKeys2 = {};
   remoteMouse2 = null;
   netEvents = [];
+  netPendingSlot = -1;
+  netPendingResume = false;
+  netResumed = false;
 }
 
 function checkPeerAvailable() {
@@ -96,11 +102,14 @@ function checkPeerAvailable() {
   return true;
 }
 
-function startOnlineHost() {
+function startOnlineHost(slotIdx = -1, resume = false) {
   netClose();
+  state = 'online';
   if (!checkPeerAvailable()) return;
   netRole = 'host';
   coop = true;
+  netPendingSlot = (typeof slotIdx === 'number' && slotIdx >= 0) ? slotIdx : -1;
+  netPendingResume = !!resume;
   netRoom = genRoomCode();
   netLobbyMode = 1;
   netStatus = 'Abrindo sala ' + netRoom + '...';
@@ -132,20 +141,35 @@ function startOnlineHost() {
       hideNetOverlay();
       jingle([523, 659, 784], 'square');
       try { conn.send({ t: 'hello', pid: PID }); } catch (e) {}
-      // Start fresh co-op campaign!
-      curSlot = -1;
-      lv = 0;
-      score = 0;
-      resetSlotInventories();
-      cutDone = false;
-      seenShopCut = false;
+      const slot = netPendingSlot;
+      if (slot >= 0 && netPendingResume && applySavedSlot(slot, true)) {
+        // Continue o save escolhido. O slot guarda tambem o inventario e a
+        // carteira do P2, entao qualquer amigo pode assumir o Jogador 2.
+        netResumed = true;
+        toast = 240;
+        toastT = 'JOGO CARREGADO · SLOT ' + (slot + 1);
+      } else {
+        // Campanha nova. Se um slot foi escolhido, ela ja comeca salva nele.
+        netResumed = false;
+        curSlot = slot;
+        lv = 0;
+        score = 0;
+        resetSlotInventories();
+        cutDone = false;
+        seenShopCut = false;
+        if (slot >= 0) { save({ lv, score }); persistShop(); }
+      }
+      netPendingSlot = -1;
+      netPendingResume = false;
       enterChapterFlow();
     });
     conn.on('data', msg => {
       if (!msg) return;
       if (msg.t === 'hello' && msg.pid) {
         rememberPartner(msg.pid);
-        if (netRole === 'host' && typeof loadPartnerInventory === 'function') loadPartnerInventory(msg.pid);
+        // Num jogo carregado o slot manda: nao sobrescreve o P2 com dados
+        // antigos presos ao PID de um parceiro anterior.
+        if (netRole === 'host' && !netResumed && typeof loadPartnerInventory === 'function') loadPartnerInventory(msg.pid);
       }
       if (msg.t === 'in') {
         if (msg.k) remoteKeys2 = msg.k;
@@ -424,20 +448,29 @@ function drawOnlineLobby() {
   r(42, 54, 396, 171, '#141b30');
 
   if (netLobbyMode === 0) {
-    txt('Jogue os 3 capítulos e compre na Loja com um amigo pela internet!', 240, 78, 8.5, '#9fb0d8');
-    const opts = ['CRIAR SALA (SER P1 - HOST)', 'ENTRAR NUMA SALA (SER P2)', 'VOLTAR AO MENU'];
+    txt('Jogue os 3 capítulos e compre na Loja com um amigo pela internet!', 240, 76, 8.5, '#9fb0d8');
+    txt('O host pode continuar um save de onde parou — o P2 do save vai junto.', 240, 89, 7.5, '#8fe4ff');
+    const opts = [
+      'CRIAR SALA · NOVO JOGO (SER P1)',
+      'CRIAR SALA · CARREGAR JOGO (SER P1)',
+      'ENTRAR NUMA SALA (SER P2)',
+      'VOLTAR AO MENU'
+    ];
     opts.forEach((lbl, i) => {
-      const y = 114 + i * 28, on = sel === i;
-      r(84, y - 16, 312, 22, on ? '#1d6b3a' : '#1b2145');
-      r(85, y - 15, 310, 20, on ? '#247f46' : '#192042');
-      txt((on ? '➜ ' : '') + lbl, 240, y, 10, on ? '#ffd23f' : '#eef3ff');
+      const y = 112 + i * 26, on = sel === i;
+      r(84, y - 16, 312, 21, on ? '#1d6b3a' : '#1b2145');
+      r(85, y - 15, 310, 19, on ? '#247f46' : '#192042');
+      txt((on ? '➜ ' : '') + lbl, 240, y, 9.5, on ? '#ffd23f' : '#eef3ff');
     });
   } else if (netLobbyMode === 1) {
     txt('VOCÊ É O JOGADOR 1 (HOST)', 240, 78, 11, '#7dff9a');
     txt('CÓDIGO DA SALA:', 240, 104, 9, '#9fb0d8');
     txt(netRoom || '-----', 240, 134, 24, '#ffd23f');
     txt(netStatus, 240, 164, 8.5, '#8fe4ff');
-    txt('Use os botões abaixo do canvas para copiar o link!', 240, 186, 8, '#ffe9b0');
+    const slotInfo = netPendingSlot >= 0
+      ? 'SLOT ' + (netPendingSlot + 1) + (netPendingResume ? ' · CONTINUANDO SAVE' : ' · NOVO JOGO')
+      : '';
+    txt(slotInfo || 'Use os botões abaixo do canvas para copiar o link!', 240, 186, 8, slotInfo ? '#ffd23f' : '#ffe9b0');
     txt('ESC: cancelar sala', 240, 212, 8.5, '#ff8a75');
   } else {
     txt('ENTRAR COMO JOGADOR 2', 240, 78, 11, '#ff9f43');
@@ -471,18 +504,23 @@ function stepOnlineLobby(once) {
   if (netLobbyMode === 0) {
     let ov = -1;
     if (M2.on) {
-      for (let i = 0; i < 3; i++) {
-        const y = 114 + i * 28;
+      for (let i = 0; i < 4; i++) {
+        const y = 112 + i * 26;
         if (M2.x > 84 && M2.x < 396 && M2.y >= y - 16 && M2.y <= y + 6) ov = i;
       }
       if (M2.moved && ov >= 0 && ov !== sel) { sel = ov; SFX.mm(); }
     }
-    if (once('KeyW', 'ArrowUp')) { sel = (sel + 2) % 3; SFX.mm(); }
-    if (once('KeyS', 'ArrowDown')) { sel = (sel + 1) % 3; SFX.mm(); }
+    if (once('KeyW', 'ArrowUp')) { sel = (sel + 3) % 4; SFX.mm(); }
+    if (once('KeyS', 'ArrowDown')) { sel = (sel + 1) % 4; SFX.mm(); }
     const ok = once('Enter', 'Space', 'KeyE') || (M2.l && ov >= 0);
     if (ok) {
-      if (sel === 0) startOnlineHost();
-      else if (sel === 1) {
+      if (sel === 0 || sel === 1) {
+        slotMode = sel === 0 ? 'online-new' : 'online-load';
+        state = 'slots';
+        sS = Math.max(0, curSlot);
+        slotConfirm = -1;
+        SFX.mm();
+      } else if (sel === 2) {
         netLobbyMode = 2;
         netErr = '';
         netStatus = 'Digite o código da sala abaixo!';

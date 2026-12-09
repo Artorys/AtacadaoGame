@@ -164,7 +164,31 @@ function resetSlotInventories() {
   }
 }
 
+// Restaura um slot salvo no estado atual. `online` liga o co-op: o slot
+// carrega o inventario/carteira do P1 e tambem os do P2, entao o save nao
+// depende de quem seja o Jogador 2.
+function applySavedSlot(index, online) {
+  const s = SL[index];
+  if (!s) return false;
+  curSlot = index;
+  lv = clamp(s.lv | 0, 0, LV.length - 1);
+  score = s.score || 0;
+  if (s.diff != null) diff = s.diff;
+  coop = !!online;
+  resetSlotInventories();
+  if (s.ST) SHOP_ST = { ...s.ST };
+  else SHOP_ST = { c: 500, ls: score };
+  if (s.INV) normalizeInvObj(INV, s.INV);
+  if (s.ST2) SHOP_ST2 = { ...s.ST2 };
+  else SHOP_ST2 = { c: 500, ls: score };
+  if (s.INV2) normalizeInvObj(INV2, s.INV2);
+  cutDone = lv > 2;
+  slotConfirm = -1;
+  return true;
+}
+
 function stepSlots(once) {
+  const onlineMode = slotMode === 'online-new' || slotMode === 'online-load';
   let ov = -1;
   if (M2.on) {
     const i = Math.floor((M2.y - 92) / 38);
@@ -175,7 +199,13 @@ function stepSlots(once) {
   }
   if (once('KeyW', 'ArrowUp')) { sS = (sS + 3) % 4; slotConfirm = -1; SFX.mm(); }
   if (once('KeyS', 'ArrowDown')) { sS = (sS + 1) % 4; slotConfirm = -1; SFX.mm(); }
-  if (once('Escape') || M2.r) { state = 'title'; SFX.bk(); return; }
+  if (once('Escape') || M2.r) {
+    slotConfirm = -1;
+    if (onlineMode) { state = 'online'; netLobbyMode = 0; sel = 1; netErr = ''; }
+    else state = 'title';
+    SFX.bk();
+    return;
+  }
 
   if (once('KeyX', 'Delete') && SL[sS]) {
     if (slotConfirm === sS + 10) {
@@ -183,29 +213,21 @@ function stepSlots(once) {
       if (curSlot === sS) curSlot = -1;
     } else slotConfirm = sS + 10;
   } else if (once('Enter', 'Space', 'KeyE') || (M2.l && ov === sS)) {
-    if (slotMode === 'load') {
+    if (slotMode === 'load' || slotMode === 'online-load') {
       const s = SL[sS];
       if (!s) beep(150, 0.2, 'sawtooth');
-      else {
-        curSlot = sS;
-        lv = clamp(s.lv | 0, 0, LV.length - 1);
-        score = s.score || 0;
-        if (s.diff != null) diff = s.diff;
-        coop = false;
-        resetSlotInventories();
-        if (s.ST) SHOP_ST = { ...s.ST };
-        else SHOP_ST = { c: 500, ls: score };
-        if (s.INV) normalizeInvObj(INV, s.INV);
-        if (s.ST2) SHOP_ST2 = { ...s.ST2 };
-        else SHOP_ST2 = { c: 500, ls: score };
-        if (s.INV2) normalizeInvObj(INV2, s.INV2);
-        cutDone = lv > 2;
+      else if (slotMode === 'online-load') {
         slotConfirm = -1;
+        startOnlineHost(sS, true);
+      } else if (applySavedSlot(sS, false)) {
         enterChapterFlow();
       }
     } else if (SL[sS] && slotConfirm !== sS) {
       slotConfirm = sS;
       beep(300, 0.1);
+    } else if (onlineMode) {
+      slotConfirm = -1;
+      startOnlineHost(sS, false);
     } else {
       curSlot = sS;
       SL[sS] = null;
@@ -233,7 +255,13 @@ function drawSlots() {
   x.setTransform(2, 0, 0, 2, 0, 0);
   x.imageSmoothingEnabled = false;
   r(0, 0, 480, 320, '#14121c');
-  txt(slotMode === 'new' ? 'NOVO JOGO: ESCOLHA O SLOT' : 'CONTINUAR: ESCOLHA O SLOT', 240, 44, 12.5, '#ffd23f');
+  const onlineMode = slotMode === 'online-new' || slotMode === 'online-load';
+  const title = slotMode === 'online-new' ? 'NOVO JOGO ONLINE: ESCOLHA O SLOT'
+    : slotMode === 'online-load' ? 'CARREGAR JOGO ONLINE: ESCOLHA O SLOT'
+      : slotMode === 'new' ? 'NOVO JOGO: ESCOLHA O SLOT'
+        : 'CONTINUAR: ESCOLHA O SLOT';
+  txt(title, 240, 38, 12.5, '#ffd23f');
+  if (onlineMode) txt('O save guarda P1 e P2 juntos: qualquer amigo pode jogar como P2.', 240, 56, 8, '#8fe4ff');
   for (let i = 0; i < 4; i++) {
     const y = 92 + i * 38, s = SL[i], o = i === sS;
     r(50, y, 380, 32, o ? '#2a3470' : '#1b2145');
