@@ -156,6 +156,7 @@ function startOnlineHost(slotIdx = -1, resume = false) {
         score = 0;
         resetSlotInventories();
         cutDone = false;
+        p4CutDone = false;
         seenShopCut = false;
         if (slot >= 0) { save({ lv, score }); persistShop(); }
       }
@@ -276,6 +277,11 @@ function netSendInput() {
   if (keys.KeyB) k.KeyB = 1;
   if (keys.KeyV) k.KeyV = 1;
   if (keys.KeyT) k.KeyT = 1;
+  // Fase 4 (online): o host usa a mira do mouse do P2 enviada junto das teclas
+  if (lv === 3 && M2.playActive) {
+    k._mx = Math.round(M2.x);
+    k._my = Math.round(M2.y);
+  }
   const m = { x: M2.x, y: M2.y, a: M2.playActive ? 1 : 0 };
   try { netConn.send({ t: 'in', k, m }); } catch (e) {}
 }
@@ -313,6 +319,17 @@ function buildNetSnapshot() {
     pkt.p3 = {
       p: T.p, p2: T.p2, s: T.s, m: T.m, b: T.b, bo: T.bo, rings: T.rings,
       cx: T.cx, cy: T.cy
+    };
+  } else if (lv === 3 && typeof FPS !== 'undefined' && FPS) {
+    pkt.p4fps = {
+      p1: FPS.p1, p2: FPS.p2, wave: FPS.wave, waveGoal: FPS.waveGoal,
+      waveKills: FPS.waveKills, totalKills: FPS.totalKills, keysFound: FPS.keysFound,
+      zombies: FPS.zombies, pickups: FPS.pickups, tracers: FPS.tracers,
+      splats: FPS.splats, casings: FPS.casings,
+      fenceL: FPS.fenceL, fenceR: FPS.fenceR, tractorHp: FPS.tractorHp,
+      tractorDead: FPS.tractorDead, barrelHp: FPS.barrelHp, barrelDead: FPS.barrelDead,
+      barrelBoomT: FPS.barrelBoomT, boomT: FPS.boomT, hayBurn: FPS.hayBurn,
+      waveClearT: FPS.waveClearT, shake: FPS.shake
     };
   }
   return pkt;
@@ -435,6 +452,34 @@ function applyNetSnapshot(d) {
     T.cx = d.p3.cx;
     T.cy = d.p3.cy;
   }
+  if (d.p4fps) {
+    if (!FPS) FPS = { embers: [] };
+    FPS.t = t;
+    FPS.p1 = d.p4fps.p1;
+    FPS.p2 = d.p4fps.p2;
+    FPS.players = FPS.p2 ? [FPS.p1, FPS.p2] : [FPS.p1];
+    FPS.wave = d.p4fps.wave;
+    FPS.waveGoal = d.p4fps.waveGoal;
+    FPS.waveKills = d.p4fps.waveKills;
+    FPS.totalKills = d.p4fps.totalKills;
+    FPS.keysFound = d.p4fps.keysFound;
+    FPS.zombies = d.p4fps.zombies;
+    FPS.pickups = d.p4fps.pickups;
+    FPS.tracers = d.p4fps.tracers;
+    FPS.splats = d.p4fps.splats || [];
+    FPS.casings = d.p4fps.casings || [];
+    FPS.fenceL = d.p4fps.fenceL;
+    FPS.fenceR = d.p4fps.fenceR;
+    FPS.tractorHp = d.p4fps.tractorHp;
+    FPS.tractorDead = d.p4fps.tractorDead;
+    FPS.barrelHp = d.p4fps.barrelHp;
+    FPS.barrelDead = d.p4fps.barrelDead;
+    FPS.barrelBoomT = d.p4fps.barrelBoomT;
+    FPS.boomT = d.p4fps.boomT;
+    FPS.hayBurn = d.p4fps.hayBurn;
+    FPS.waveClearT = d.p4fps.waveClearT;
+    FPS.shake = d.p4fps.shake;
+  }
 }
 
 function drawOnlineLobby() {
@@ -448,7 +493,7 @@ function drawOnlineLobby() {
   r(42, 54, 396, 171, '#141b30');
 
   if (netLobbyMode === 0) {
-    txt('Jogue os 3 capítulos e compre na Loja com um amigo pela internet!', 240, 76, 8.5, '#9fb0d8');
+    txt('Jogue os 4 capítulos e compre na Loja com um amigo pela internet!', 240, 76, 8.5, '#9fb0d8');
     txt('O host pode continuar um save de onde parou — o P2 do save vai junto.', 240, 89, 7.5, '#8fe4ff');
     const opts = [
       'CRIAR SALA · NOVO JOGO (SER P1)',

@@ -50,6 +50,17 @@ function initPhase12() {
   streak = 0;
   flash = 0;
   spawnT = 4;
+  walls12 = lv === 1 ? [
+    { x: 8, w: 108, cx: 62, st: 0, crack: 0, warnT: 0, cd: 0, repair: 0 },
+    { x: 128, w: 108, cx: 182, st: 0, crack: 0, warnT: 0, cd: 0, repair: 0 },
+    { x: 248, w: 108, cx: 302, st: 0, crack: 0, warnT: 0, cd: 0, repair: 0 },
+    { x: 368, w: 104, cx: 420, st: 0, crack: 0, warnT: 0, cd: 0, repair: 0 }
+  ] : [];
+  spits = [];
+  wallClock = 30;
+  wallsReleased = 0;
+  reacherOn = false;
+  reacherT = 0;
   paused = false;
   wait = 110;
   S.st = 0;
@@ -63,6 +74,7 @@ function initPhase12() {
       : 'Turno começou! Pegue as caixas ali na esquerda e reponha sem errar!', 210, '#ff9f43');
   } else if (lv === 1) {
     queueRadio('SUPERVISOR', 'face', 'Dia de Oferta! 4 corredores hoje — quero essa loja impecável!', 200, '#ff9f43');
+    queueRadio('SUPERVISOR', 'face', 'E cuidado: as paredes dessa loja racham! Se rachar, segure [E] perto dela pra REFORMAR antes que um monstro saia!', 280, '#ff8a75');
   }
 }
 
@@ -84,6 +96,160 @@ function scold(m, mood, a) {
     pop('-10s BRONCA!', 240, 70, '#ff6b57');
     shake = 9;
     jingle([196, 147, 98], 'sawtooth');
+  }
+}
+
+
+// ===== ETAPA 2 — PAREDE QUEBRADA (fase 2) + CUSPE =====
+const WALL_TOP = 54, WALL_BOT = 100, WALL_CD = 1500; // contagem de 25s (1500 frames)
+function wallsInDanger() { return walls12.filter(w => w.st === 1 || w.st === 2).length; }
+function maxWallsDanger() { return ((LV[1].time - time) > 60 || wallsReleased > 0) ? 2 : 1; }
+function crackWall(w, why) {
+  if (!w || w.st !== 0 || wallsInDanger() >= maxWallsDanger()) return false;
+  w.st = 1; w.warnT = 0; w.crack = 0.05;
+  pop('A PAREDE ESTÁ RACHANDO!', w.cx, 104, '#ff8a75');
+  say('Parede rachando! Segure [E] perto dela pra REFORMAR!', 'sad', 130);
+  SFX.crack(); shake = Math.max(shake, 4);
+  for (let i = 0; i < 10; i++) parts.push({ x: w.cx + (Math.random() - 0.5) * w.w, y: WALL_TOP + 6 + Math.random() * 10, vx: (Math.random() - 0.5) * 0.6, vy: 0.4 + Math.random() * 0.8, t: 40, col: '#cfc8b4' });
+  return true;
+}
+function releaseWall(w) {
+  w.st = 3; w.repair = 0;
+  wallsReleased++;
+  const kr = Math.random();
+  let kind = 'nrm';
+  if (kr < 0.25) kind = 'run'; else if (kr < 0.40) kind = 'tank'; else if (kr < 0.60) kind = 'chg';
+  const kHp = kind === 'run' ? Math.max(1, Math.ceil(LV[1].hp * 0.4)) : kind === 'tank' ? Math.ceil(LV[1].hp * 2.5) : LV[1].hp;
+  const kSp = (0.85 + Math.random() * 0.3) * (kind === 'run' ? 1.6 : kind === 'tank' ? 0.55 : 1);
+  const px = clamp(w.cx, 30, 450);
+  M.push({ x: px, f: (H && H.x > px) ? 1 : -1, hp: kHp, maxHp: kHp, st: 'chase', t: 0, cd: 60, goal: px, high: false, kind, sp: kSp, dmg: kind === 'tank' ? 2 : 1, dashCd: 0, spitCd: 120, sx: kind === 'run' ? 0.85 : kind === 'tank' ? 1.25 : 1, sy: kind === 'run' ? 0.85 : kind === 'tank' ? 1.25 : 1, filter: kind === 'run' ? 'hue-rotate(-45deg) saturate(2.5) brightness(1.1)' : kind === 'tank' ? 'hue-rotate(220deg) saturate(0.8) brightness(0.7)' : kind === 'chg' ? 'hue-rotate(45deg) saturate(2.5) brightness(1.15)' : '' });
+  burst(px, FL - 40, '#8a6a3f', 22);
+  for (let i = 0; i < 14; i++) parts.push({ x: px + (Math.random() - 0.5) * 60, y: WALL_TOP + 10 + Math.random() * 30, vx: (Math.random() - 0.5) * 2, vy: 0.5 + Math.random() * 1.5, t: 50, col: i % 2 ? '#cfc8b4' : '#8a6a3f' });
+  pop('MONSTRO LIBERADO!', px, 110, '#ff6b57');
+  say('Um monstro saiu da parede! Reformem ela com [E]!', 'sad', 140);
+  SFX.quebra(); SFX.gr(1); shake = 10; flash = 12; flashC = '#f33';
+}
+function fixWall(w) {
+  w.st = 0; w.crack = 0; w.warnT = 0; w.cd = 0; w.repair = 0;
+  score += 100;
+  pop('PAREDE REFORMADA! +100', w.cx, 104, '#7dff9a');
+  say('Boa! Parede consertada!', 'point', 90);
+  SFX.fix();
+  for (let i = 0; i < 12; i++) parts.push({ x: w.cx + (Math.random() - 0.5) * w.w, y: WALL_TOP + 6 + Math.random() * 30, vx: (Math.random() - 0.5) * 1, vy: -0.5 - Math.random(), t: 30, col: '#7dff9a' });
+}
+const nearDamagedWall = pl => lv === 1 ? walls12.find(w => w.st > 0 && Math.abs(pl.x - w.cx) < w.w / 2 + 14) : null;
+const reacherActive = () => lv === 1 && walls12.some(w => w.st === 3);
+function drawReacher12() {
+  if (lv !== 1) return;
+  if (reacherActive()) {
+    const fr = (t / 10 | 0) % 6;
+    r(434, 54, 44, 52, 'rgba(10,10,14,.88)');
+    x.save(); x.strokeStyle = '#ff6b57'; x.lineWidth = 2; x.strokeRect(434.5, 54.5, 44, 52); x.restore();
+    if (REACHER_SHEET.width) x.drawImage(REACHER_SHEET, fr * 101, 0, 101, 92, 436, 56, 40, 36);
+    txt('VEJA BEM!', 456, 102, 7, '#ff6b57');
+  }
+  if (reacherT > 0) {
+    const a = reacherT > 120 ? (150 - reacherT) / 30 : reacherT < 30 ? reacherT / 30 : 1;
+    x.save(); x.globalAlpha = clamp(a, 0, 1);
+    r(40, 100, 400, 120, 'rgba(8,10,22,.72)');
+    if (REACHER_PANEL.width) x.drawImage(REACHER_PANEL, 50, 110, 380, 100);
+    x.restore();
+  }
+}
+function updateWalls12() {
+  if (lv !== 1 || window.__fz > 0) return;
+  if ((wallClock -= 1 / 60) <= 0) {
+    wallClock = 40 + Math.random() * 10;
+    const whole = walls12.filter(w => w.st === 0);
+    if (whole.length) crackWall(whole[Math.random() * whole.length | 0], 'tempo');
+  }
+  for (const w of walls12) {
+    if (w.st === 1) {
+      w.warnT++;
+      w.crack = Math.min(1, w.warnT / 300);
+      if (w.warnT % 6 === 0) parts.push({ x: w.x + Math.random() * w.w, y: WALL_TOP + 4, vx: (Math.random() - 0.5) * 0.4, vy: 0.3 + Math.random() * 0.7, t: 46, col: '#cfc8b4' });
+      const iv = Math.max(18, Math.round(90 - w.crack * 72));
+      if (w.warnT % iv === 0) SFX.crack();
+      if (w.warnT % 30 === 0) shake = Math.max(shake, 2);
+      if (w.warnT >= 300) { w.st = 2; w.cd = WALL_CD; pop('PAREDE QUEBRADA! 25s!', w.cx, 104, '#ff6b57'); SFX.quebra(); shake = Math.max(shake, 6); }
+    } else if (w.st === 2) {
+      w.cd--;
+      w.crack = 1;
+      if (t % 4 === 0) parts.push({ x: w.x + Math.random() * w.w, y: WALL_TOP + 4, vx: (Math.random() - 0.5) * 0.6, vy: 0.4 + Math.random() * 0.9, t: 46, col: '#cfc8b4' });
+      if (w.cd % 24 === 0) SFX.crack();
+      if (w.cd % 45 === 0) shake = Math.max(shake, 2);
+      if (w.cd <= 0) releaseWall(w);
+    } else if (w.st === 3) {
+      if (t % 20 === 0) parts.push({ x: w.x + Math.random() * w.w, y: WALL_TOP + 4, vx: (Math.random() - 0.5) * 0.4, vy: 0.3 + Math.random() * 0.6, t: 46, col: '#8a6a3f' });
+    }
+  }
+  // REACHER: aparece quando um buraco abre (parede liberada), some quando todos os buracos são tapados
+  const wasOn = reacherOn;
+  reacherOn = reacherActive();
+  if (reacherOn && !wasOn) {
+    reacherT = 150;
+    pop('O REACHER CHEGOU! VEJA BEM!', 240, 130, '#ff6b57');
+    SFX.quebra(); SFX.gr(1);
+    vzp('r1');
+  } else if (!reacherOn && wasOn) {
+    pop('O REACHER FOI EMBORA!', 240, 130, '#7dff9a');
+    vzp('r2');
+  }
+  if (reacherT > 0) reacherT--;
+}
+function drawWalls12() {
+  if (lv !== 1 || !walls12.length) return;
+  for (const w of walls12) {
+    const y0 = WALL_TOP, y1 = WALL_BOT, cx = w.cx;
+    if (w.st === 1 || w.st === 2) {
+      x.save();
+      x.strokeStyle = '#4a3421'; x.lineWidth = 1.5;
+      const n = 2 + Math.round(w.crack * 4);
+      for (let i = 0; i < n; i++) {
+        const sx0 = w.x + 8 + ((i * 29 + 13) % (w.w - 16));
+        const len = (y1 - y0 - 10) * (0.3 + 0.7 * w.crack);
+        x.beginPath(); x.moveTo(sx0, y0 + 4);
+        let yy = y0 + 4, xx = sx0;
+        while (yy < y0 + 4 + len) { xx += Math.sin(i * 7 + yy * 0.6) * 3.5; yy += 7; x.lineTo(xx, yy); }
+        x.stroke();
+      }
+      x.restore();
+      if (w.st === 2) {
+        const f = clamp(w.cd / WALL_CD, 0, 1);
+        r(w.x + 4, y0 + 2, w.w - 8, 6, '#300');
+        r(w.x + 4, y0 + 2, (w.w - 8) * f, 6, f < 0.32 ? '#ff3b30' : '#ff8a75');
+        r(cx - 16, y0 + 10, 32, 12, 'rgba(20,18,28,.85)');
+        txt(Math.ceil(w.cd / 60) + 's', cx, y0 + 19, 9, '#fff');
+        if (w.cd <= 480) {
+          const p = 0.25 + 0.25 * Math.sin(t / 6);
+          x.save(); x.globalAlpha = p + 0.15;
+          x.strokeStyle = '#ff3b30'; x.lineWidth = 3;
+          x.strokeRect(w.x - 2, y0 - 2, w.w + 4, (y1 - y0) + 4);
+          x.globalAlpha = p * 0.5; x.fillStyle = '#ff3b30';
+          x.fillRect(w.x, y0, w.w, y1 - y0);
+          x.restore();
+        }
+      } else if (t % 40 < 24) {
+        r(cx - 8, y0 + 10, 16, 14, 'rgba(20,18,28,.85)');
+        txt('!', cx, y0 + 21, 12, '#ff8a75');
+      }
+    }
+    if (w.st === 3) {
+      x.save();
+      x.fillStyle = '#241708';
+      x.beginPath();
+      x.moveTo(w.x + 14, y0 + 8);
+      x.lineTo(w.x + w.w * 0.35, y0 + 2); x.lineTo(w.x + w.w * 0.6, y0 + 10); x.lineTo(w.x + w.w - 12, y0 + 4);
+      x.lineTo(w.x + w.w - 6, y1 - 10); x.lineTo(w.x + w.w * 0.65, y1 - 2); x.lineTo(w.x + w.w * 0.4, y1 - 12); x.lineTo(w.x + 8, y1 - 4);
+      x.closePath(); x.fill();
+      x.restore();
+      r(cx - 24, y0 + 10, 48, 12, 'rgba(20,18,28,.85)');
+      txt('BURACO!', cx, y0 + 19, 8, '#ffb37d');
+    }
+    if (w.repair > 0 && w.st > 0) {
+      r(w.x + 4, y1 + 2, w.w - 8, 5, '#14121c');
+      r(w.x + 4, y1 + 2, (w.w - 8) * clamp(w.repair / 300, 0, 1), 5, '#7dff9a');
+    }
   }
 }
 
@@ -188,6 +354,7 @@ function interactP(pl) {
     flashC = '#f33';
     beep(150, 0.3, 'sawtooth');
     scold(i >= 0 ? 'Selecione a caixa certa!' : 'Lugar errado!', 'sad', 25);
+    if (lv === 1) { const whole = walls12.filter(w => w.st === 0); if (whole.length) crackWall(whole[Math.random() * whole.length | 0], 'erro'); }
   }
   pl.sel_i = Math.min(pl.sel_i, Math.max(0, pl.invBox.length - 1));
 }
@@ -302,7 +469,7 @@ function stepOnePlayer12(pl, inp) {
   if (pl.run && pl.agil <= 0) pl.en = Math.max(0, pl.en - 0.22);
   else pl.en = Math.min(100, pl.en + (mv ? 0.03 : 0.12));
 
-  const jumpKeys = pl.idx === 0 ? ['KeyW', 'ArrowUp', 'Space'] : ['KeyW', 'Space'];
+  const jumpKeys = pl.idx === 0 ? ['KeyW', 'ArrowUp', 'Space'] : ['KeyW'];
   if (once(...jumpKeys) && pl.vy === 0 && pl.y >= ground() - 1 && !busy) {
     pl.vy = pl.agil > 0 ? -7.8 : -6.8;
     pl.sx = 0.85;
@@ -330,7 +497,15 @@ function stepOnePlayer12(pl, inp) {
   if (pl.crouch && !pl.wasCr) SFX.cr();
   pl.wasCr = pl.crouch;
 
-  if (once('KeyE') && pl.vy === 0 && !busy && !pl.crouch) interactP(pl);
+  const wallNear = lv === 1 ? nearDamagedWall(pl) : null;
+  const pd = coop ? (pl.idx === 0 ? H2 : H) : null;
+  const canRevive = pd && pd.down && Math.abs(pd.x - pl.x) < 32 && Math.abs(pd.y - pl.y) < 32;
+  if (once('KeyE') && pl.vy === 0 && !busy && !pl.crouch && !(wallNear && !canRevive)) interactP(pl);
+  if (wallNear && any('KeyE') && !busy && !pl.down && pl.vy === 0) {
+    wallNear.repair++;
+    if (wallNear.repair % 15 === 0) { beep(700 + wallNear.repair * 2, 0.04, 'square'); parts.push({ x: wallNear.cx + (Math.random() - 0.5) * wallNear.w, y: WALL_TOP + 8 + Math.random() * 20, vx: (Math.random() - 0.5) * 0.5, vy: -0.6, t: 20, col: '#7dff9a' }); }
+    if (wallNear.repair >= 300) fixWall(wallNear);
+  } else if (wallNear && wallNear.repair > 0) wallNear.repair = Math.max(0, wallNear.repair - 2);
   if (once('KeyR') && pl.invBox.length) { pl.sel_i = (pl.sel_i + 1) % pl.invBox.length; beep(700, 0.04); }
   if (once('KeyQ') && !busy) drinkP(pl);
   if (once('KeyF') && !busy) boostP(pl);
@@ -343,8 +518,8 @@ function stepOnePlayer12(pl, inp) {
   if ((once('KeyJ', 'KeyK') || any('KeyJ')) && pl.cd <= 0 && pl.act !== 'hurt') {
     pl.act = 'atk';
     pl.at = 16;
-    pl.cd = pl.agil > 0 ? 13 : 22;
-    shots.push({ x: pl.x + pl.f * 20, y: pl.y - (pl.crouch ? 22 : 40), v: pl.f * 6.5, life: 32, f: pl.f, owner: pl.idx });
+    pl.cd = reacherActive() ? (pl.agil > 0 ? 20 : 34) : (pl.agil > 0 ? 13 : 22);
+    shots.push({ x: pl.x + pl.f * 20, y: pl.y - (pl.crouch ? 22 : 40), v: pl.f * 6.5, life: 32, f: pl.f, owner: pl.idx, dmg: reacherActive() ? 0.5 : 1 });
     SFX.at();
     rum(40, 0, 0.35);
   }
@@ -356,6 +531,7 @@ function step12() {
   if (time < 10 && time > 0 && Math.ceil(time) !== Math.ceil(time + 1 / 60)) beep(1000, 0.05, 'square', 0, 0.05);
   if (H._crateBounce > 0) H._crateBounce--;
   for (const s of shelves) if (s.popT > 0) s.popT--;
+  updateWalls12();
 
   stepOnePlayer12(H, makePlayerInput(0));
   if (coop && H2) stepOnePlayer12(H2, makePlayerInput(1));
@@ -364,7 +540,14 @@ function step12() {
   if (!FZ && (spawnT -= 1 / 60) <= 0 && M.length < (2 + lv + (coop ? 1 : 0)) + (diff >= 2) + (diff >= 4)) {
     spawnT = L.spawn * (coop ? 0.85 : 1);
     const left = H.x > 330;
-    M.push({ x: left ? -30 : 510, f: left ? 1 : -1, hp: L.hp, maxHp: L.hp, st: 'patrol', t: 0, cd: 60, goal: left ? 150 : 330, high: false });
+    // ETAPA 2 — tipos de inimigo: corredora (rápida, pouca vida), tanque (lento, muita vida, dano alto, só fase 2) e investidora (arrancada quando chega perto)
+    const kr = Math.random();
+    let kind = 'nrm';
+    if (lv === 0) { if (kr < 0.25) kind = 'run'; else if (kr < 0.40) kind = 'chg'; }
+    else { if (kr < 0.25) kind = 'run'; else if (kr < 0.40) kind = 'tank'; else if (kr < 0.60) kind = 'chg'; }
+    const kHp = kind === 'run' ? Math.max(1, Math.ceil(L.hp * 0.4)) : kind === 'tank' ? Math.ceil(L.hp * 2.5) : L.hp;
+    const kSp = (0.85 + Math.random() * 0.3) * (kind === 'run' ? 1.6 : kind === 'tank' ? 0.55 : 1);
+    M.push({ x: left ? -30 : 510, f: left ? 1 : -1, hp: kHp, maxHp: kHp, st: 'patrol', t: 0, cd: 60, goal: left ? 150 : 330, high: false, kind, sp: kSp, dmg: kind === 'tank' ? 2 : 1, dashCd: 0, spitCd: 90 + Math.random() * 90, sx: kind === 'run' ? 0.85 : kind === 'tank' ? 1.25 : 1, sy: kind === 'run' ? 0.85 : kind === 'tank' ? 1.25 : 1, filter: kind === 'run' ? 'hue-rotate(-45deg) saturate(2.5) brightness(1.1)' : kind === 'tank' ? 'hue-rotate(220deg) saturate(0.8) brightness(0.7)' : kind === 'chg' ? 'hue-rotate(45deg) saturate(2.5) brightness(1.15)' : '' });
     SFX.gr(1);
     if (lv === 0 && !H._firstMonsterBeat) {
       H._firstMonsterBeat = true;
@@ -377,6 +560,8 @@ function step12() {
     for (const m of M) {
       m.t++;
       m.cd--;
+      if (m.dashCd > 0) m.dashCd--;
+      if (m.spitCd > 0) m.spitCd--;
       // Target nearest living player
       let tgt = alive[0], bestD = Math.abs(alive[0].x - m.x);
       for (const p0 of alive) {
@@ -384,19 +569,23 @@ function step12() {
         if (dd < bestD) { bestD = dd; tgt = p0; }
       }
       if ((m.st === 'patrol' || m.st === 'chase') && m.t % 24 === 0) SFX.mst(bestD);
-      const d = tgt.x - m.x, ad = Math.abs(d), v = 0.7 + lv * 0.28;
+      const d = tgt.x - m.x, ad = Math.abs(d), v = (0.7 + lv * 0.28) * (lv === 0 ? 1.5 : 1.85);
       if (m.st === 'patrol') {
         m.f = Math.sign(m.goal - m.x) || 1;
-        m.x += m.f * v * 0.8;
+        m.x += m.f * v * m.sp * 0.8;
         if (Math.abs(m.goal - m.x) < 3) { m.st = 'wait'; m.t = 0; }
         if (ad < 140 + lv * 30 && m.x > 10 && m.x < 470) m.st = 'chase';
+        if (lv === 1 && m.st === 'patrol') { const wi = walls12.findIndex(w0 => w0.st === 0 && Math.abs(m.x - w0.cx) < 42); if (wi >= 0 && wallsInDanger() < maxWallsDanger()) { m.st = 'bang'; m.t = 0; m.bangWi = wi; } }
       } else if (m.st === 'wait') {
         if (ad < 140 + lv * 30) m.st = 'chase';
         else if (m.t > 60) { m.st = 'patrol'; m.goal = 90 + Math.random() * 320; }
       } else if (m.st === 'chase') {
         m.f = Math.sign(d) || 1;
-        m.x += m.f * v * 1.15;
-        if (ad < 62 && m.cd <= 0) {
+        m.x += m.f * v * m.sp * 1.15;
+        // Investidora: arrancada súbita quando chega perto do herói
+        if (lv === 1 && ad > 150 && (m.spitCd || 0) <= 0) { m.st = 'spit'; m.t = 0; beep(300, 0.12, 'sine', 0, 0.05, 520); }
+        else if (m.kind === 'chg' && (m.dashCd || 0) <= 0 && ad < 120 && ad > 45) { m.st = 'dash'; m.t = 0; SFX.gr(0.6); beep(880, 0.1, 'square'); }
+        else if (ad < 62 && m.cd <= 0) {
           m.st = 'atk';
           m.t = 0;
           m.high = Math.random() < 0.5;
@@ -404,6 +593,35 @@ function step12() {
           beep(m.high ? 500 : 200, 0.12, 'sawtooth');
         }
         if (ad > 210 + lv * 30) { m.st = 'patrol'; m.goal = 90 + Math.random() * 320; }
+        if (lv === 1 && m.st === 'chase' && ad > 90) { const wi = walls12.findIndex(w0 => w0.st === 0 && Math.abs(m.x - w0.cx) < 42); if (wi >= 0 && wallsInDanger() < maxWallsDanger()) { m.st = 'bang'; m.t = 0; m.bangWi = wi; } }
+      } else if (m.st === 'spit') {
+        if (m.t === 18) {
+          const tx = tgt.x, ty = tgt.y - 40 + (Math.random() - 0.5) * 24;
+          const dx = tx - m.x, dy = ty - (FL - 55), dl = Math.max(1, Math.hypot(dx, dy));
+          spits.push({ x: m.x + m.f * 20, y: FL - 55, vx: dx / dl * 3.6, vy: dy / dl * 3.6, life: 150, fr: 0 });
+          SFX.spit();
+          m.spitCd = 150 + Math.random() * 90;
+        }
+        if (m.t > 26) { m.st = 'chase'; m.t = 0; }
+      } else if (m.st === 'bang') {
+        const bw = walls12[m.bangWi];
+        if (!bw || bw.st !== 0) { m.st = 'chase'; m.t = 0; }
+        else {
+          if (m.t % 24 === 0) { SFX.crack(); parts.push({ x: bw.cx + (Math.random() - 0.5) * 30, y: WALL_TOP + 8, vx: (Math.random() - 0.5) * 0.5, vy: 0.5, t: 30, col: '#cfc8b4' }); }
+          if (m.t % 40 === 0) shake = Math.max(shake, 1);
+          if (m.t >= 90) { crackWall(bw, 'palete'); m.st = 'chase'; m.t = 0; m.cd = 90; }
+        }
+      } else if (m.st === 'dash') {
+        m.f = Math.sign(d) || 1;
+        m.x += m.f * v * m.sp * 2.6;
+        if (m.t % 3 === 0) parts.push({ x: m.x - m.f * 14, y: FL - 6, vx: -m.f * 1.5, vy: -1, t: 14, col: '#ffd23f' });
+        if (ad < 62 && m.cd <= 0) {
+          m.st = 'atk';
+          m.t = 0;
+          m.high = Math.random() < 0.5;
+          SFX.gr(0.6);
+          beep(m.high ? 500 : 200, 0.12, 'sawtooth');
+        } else if (m.t > 26) { m.st = 'chase'; m.t = 0; m.dashCd = 200; }
       } else if (m.st === 'atk') {
         if (m.t === 30) SFX.ms();
         if (m.t === 30) {
@@ -412,7 +630,7 @@ function step12() {
             if (adp < (m.high ? 74 : 56) && Math.sign(dp) === m.f) {
               const dodged = m.high ? p0.crouch : p0.y < FL - 24;
               if (dodged) { pop('DESVIOU!', p0.x, 150, '#4ff0d0'); score += 25; }
-              else hurtP12(p0, 24 + lv * 10, m.f);
+              else hurtP12(p0, Math.round((24 + lv * 10) * (m.dmg || 1)), m.f);
             }
           }
         }
@@ -428,10 +646,10 @@ function step12() {
   for (const s of shots) {
     s.x += s.v;
     s.life--;
-    const m = M.find(m => m.st !== 'die' && Math.abs(m.x - s.x) < 24);
+    const m = M.find(m => m.st !== 'die' && Math.abs(m.x - s.x) < 24 * (m.sx || 1));
     if (m && s.y > FL - 80) {
       s.life = 0;
-      m.hp--;
+      m.hp -= (s.dmg || 1);
       m.x += Math.sign(s.v) * (10 - lv * 3);
       m.t = 0;
       burst(s.x, s.y, '#ff594f');
@@ -450,6 +668,24 @@ function step12() {
     }
   }
   shots = shots.filter(s => s.life > 0);
+  // ETAPA 2 — cuspe das paletes (fase 2): projétil com o asset do usuário, dá pra desviar pulando
+  for (const sp of spits) {
+    sp.x += sp.vx; sp.y += sp.vy; sp.life--; sp.fr++;
+    let hit = null;
+    for (const p0 of alive) {
+      if (Math.abs(sp.x - p0.x) < 18 && Math.abs(sp.y - (p0.y - 40)) < 26) { hit = p0; break; }
+    }
+    if (hit) {
+      sp.life = 0;
+      burst(sp.x, sp.y, '#b98a4a', 10);
+      hurtP12(hit, 10, Math.sign(sp.vx) || 1);
+      pop('CUSPE!', hit.x, 140, '#d8a860');
+    } else if (sp.y > FL - 4 || sp.x < 6 || sp.x > 474 || sp.life <= 0) {
+      sp.life = 0;
+      for (let i = 0; i < 6; i++) parts.push({ x: sp.x + (Math.random() - 0.5) * 12, y: Math.min(sp.y, FL - 4), vx: (Math.random() - 0.5) * 1.6, vy: -Math.random() * 1.4, t: 18, col: '#b98a4a' });
+    }
+  }
+  spits = spits.filter(sp => sp.life > 0);
   M = M.filter(m => !m.gone);
 
   for (const d of drops) {
@@ -516,6 +752,12 @@ function storeBg() {
   r(-10, -OY, 500, 330, '#cfc8b4');
   r(-10, 0, 500, 46, '#1d6b3a');
   r(-10, 46, 500, 5, '#f47b20');
+  // ETAPA 2 — trechos de parede da fase 2 (base atrás das prateleiras)
+  if (lv === 1) for (const w of walls12) {
+    r(w.x, WALL_TOP, w.w, WALL_BOT - WALL_TOP, w.st === 3 ? '#5a4630' : '#c6bda4');
+    r(w.x, WALL_TOP, w.w, 2, '#a89f83');
+    r(w.x, WALL_BOT - 2, w.w, 2, '#a89f83');
+  }
   for (let i = 20; i < 480; i += 96) r(i, 58, 50, 4, '#fffbe0');
   txt(LV[lv].name, 240, 34, 10, '#e8ffe8');
   for (const s of shelves) {
@@ -821,9 +1063,12 @@ function warmLighting() {
 
 function draw12() {
   x.save();
+  if (reacherActive()) { x.translate(240, 160); x.rotate(Math.PI); x.translate(-240, -160); }
+  x.save();
   x.translate(0, OY);
   if (shake > 0.5) x.translate(Math.random() * shake - shake / 2, Math.random() * shake - shake / 2);
   storeBg();
+  drawWalls12();
 
   const sm = S.mt > 0 ? (S.mood === 'sad' ? I.ssad[0] : S.mood === 'idle' ? I.sidle[0] : A('spoint', 18)) : S.mood === 'walk' ? A('swalk', 16) : I.sidle[0];
   const ended = state === 'over' || state === 'clear';
@@ -839,18 +1084,30 @@ function draw12() {
   for (const m of M) {
     const im = m.st === 'patrol' || m.st === 'chase' ? A('mwalk', 7)
       : m.st === 'wait' ? A('midle', 12)
+      : m.st === 'bang' ? I.matk[0]
+      : m.st === 'spit' ? I.matk[m.t < 12 ? 0 : 1]
       : m.st === 'atk' ? I.matk[m.t < 24 ? 0 : m.t < 30 ? 1 : m.high ? 2 : 1]
       : m.st === 'hit' ? I.mhit[(m.t / 8 | 0) % 2]
       : I.mdie[Math.min(4, m.t / 10 | 0)];
     x.save();
     if (m.st === 'die' && m.t > 45) x.globalAlpha = Math.max(0, (70 - m.t) / 25);
-    if (m.st === 'hit') x.filter = 'brightness(1.85)';
-    spr(im, m.x, FL + 3, 2, m.f < 0);
+    const flt = (m.st === 'hit' ? 'brightness(1.85) ' : '') + (m.filter || '');
+    if (flt) x.filter = flt;
+    spr(im, m.x, FL + 3, 2, m.f < 0, m.sx || 1, m.sy || 1);
     x.restore();
+    if (m.st !== 'die' && m.kind && m.kind !== 'nrm') txt(m.kind === 'run' ? 'CORREDORA' : m.kind === 'tank' ? 'TANQUE' : 'INVESTE', m.x, FL - 74, 7, m.kind === 'run' ? '#ff6b57' : m.kind === 'tank' ? '#c9a0ff' : '#ffd23f');
     if (m.st !== 'die' && m.hp < m.maxHp) {
       r(m.x - 14, FL - 64, 28, 3, '#300');
       r(m.x - 14, FL - 64, 28 * clamp(m.hp / m.maxHp, 0, 1), 3, '#7dff9a');
     }
+    if (m.st === 'spit') {
+      const g = 4 + m.t * 0.55;
+      x.save(); x.globalAlpha = 0.9;
+      x.fillStyle = '#e0b374'; x.beginPath(); x.arc(m.x + m.f * 22, FL - 55, g, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#8a5a30'; x.beginPath(); x.arc(m.x + m.f * 22, FL - 55, g * 0.45, 0, Math.PI * 2); x.fill();
+      x.restore();
+    }
+    if (m.st === 'bang') txt('NA PAREDE!', m.x, FL - 82, 8, '#ff8a75');
     if (m.st === 'atk' && m.t < 30) txt(m.high ? '▼ AGACHE' : '▲ PULE', m.x, FL - 82, 10, m.high ? '#ffd23f' : '#ff8a75');
   }
 
@@ -859,16 +1116,29 @@ function draw12() {
 
   for (const s of shots) {
     const col = s.owner === 1 ? '#ff9f43' : '#ff3b30';
-    r(s.x - 10, s.y - 1, 20, 5, s.owner === 1 ? 'rgba(255,159,67,0.35)' : 'rgba(255,59,48,0.35)');
-    r(s.x - 8, s.y, 16, 3, col);
-    r(s.x - 4, s.y + 1, 8, 1, '#fff');
+    const sc = reacherActive() ? 0.6 : 1;
+    r(s.x - 10 * sc, s.y - 1, 20 * sc, 5, s.owner === 1 ? 'rgba(255,159,67,0.35)' : 'rgba(255,59,48,0.35)');
+    r(s.x - 8 * sc, s.y, 16 * sc, 3, col);
+    r(s.x - 4 * sc, s.y + 1, 8 * sc, 1, '#fff');
+  }
+  for (const sp of spits) {
+    if (SPIT_SHEET.width) {
+      const fr = (sp.fr / 4 | 0) % 12;
+      const sx = (fr % 4) * 192, sy = ((fr / 4) | 0) * 128;
+      x.save();
+      x.translate(Math.round(sp.x), Math.round(sp.y));
+      x.scale(sp.vx < 0 ? -1 : 1, 1);
+      x.drawImage(SPIT_SHEET, sx, sy, 192, 128, -24, -16, 48, 32);
+      x.restore();
+    } else { r(sp.x - 6, sp.y - 4, 12, 8, '#d8a860'); }
   }
   parts.forEach(o => r(o.x, o.y, 3, 3, o.col));
   if (state === 'play') {
     for (const pl of activePlayers12()) {
       if (pl.down) continue;
       const e = pl.idx === 1 ? '.' : (D() === 'pad' ? 'X' : 'E');
-      const n = nearCrateP(pl) ? e + ': PEGAR' : pl.invBox.length && nearShelfP(pl) ? e + ': REPOR' : '';
+      const wNear = lv === 1 ? nearDamagedWall(pl) : null;
+      const n = wNear ? e + ': REFORMAR' + (wNear.repair > 0 ? ' ' + Math.round(wNear.repair / 300 * 100) + '%' : '') : nearCrateP(pl) ? e + ': PEGAR' : pl.invBox.length && nearShelfP(pl) ? e + ': REPOR' : '';
       if (n) txt(n, clamp(pl.x, 45, 435), FL + 22 + pl.idx * 11, 9, pl.idx ? '#ff9f43' : '#ffd23f');
     }
   }
@@ -901,7 +1171,10 @@ function draw12() {
   };
   if (state === 'ready') {
     panel('FASE ' + (lv + 1), '#ffd23f', LV[lv].name,
-      coop ? 'P1: WASD + E + J  |  P2: Setas + Enter/. + ;/L' : 'Pegue caixas [E] e reponha na prateleira do mesmo símbolo!');
+      coop ? 'P1: WASD + E + J  |  P2: Setas + Enter/. + ;/L' : 'Pegue caixas [E] e reponha na prateleira do mesmo símbolo!',
+      lv === 0 ? 'Cuidado: CORREDORA (vermelha, rápida) · INVESTE (amarela, dá arrancada)' : 'Cuidado: CORREDORA · TANQUE · INVESTE — e as paletes CUSPEM de longe! Pule o cuspe!',
+      lv === 1 ? 'Parede rachando? Segure [E] 5s pra REFORMAR antes do monstro sair!' : '',
+      lv === 1 ? 'Se o buraco abrir, o REACHER chega e vira a tela de ponta cabeça!' : '');
   }
   if (paused) {
     panel('PAUSA', '#fff',
@@ -926,4 +1199,8 @@ function draw12() {
     spr(A('win', 12), coop ? 210 : 240, 296, 0);
     if (coop && I2.win) sprP2(A2('win', 12), 270, 296, false);
   }
+  x.restore();
+  drawReacher12();
 }
+
+

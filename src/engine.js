@@ -68,6 +68,12 @@ function getSP(k) {
   return im._cleanCanvas || im;
 }
 
+const P4C_IMG = P4C.map(s => {
+  const i = new Image();
+  i.src = s;
+  return i;
+});
+
 // ===== GAME CONSTANTS =====
 const OY = 50, FL = 232;
 const P2_SCALE = 68 / 100;
@@ -81,7 +87,8 @@ const KINDS = [
 const LV = [
   { n: 3, pal: [30], time: 85, spawn: 6, hp: 3, kills: 0, name: 'CORREDOR DE MERCEARIA', short: 'MERCEARIA' },
   { n: 4, pal: [45], time: 110, spawn: 4.5, hp: 5, kills: 0, name: 'DIA DE OFERTA', short: 'OFERTA' },
-  { n: 5, pal: [1], time: 180, spawn: 4, hp: 4, kills: 35, name: 'O ESTACIONAMENTO DO ATACADÃO', short: 'ESTACIONAMENTO' }
+  { n: 5, pal: [1], time: 180, spawn: 4, hp: 4, kills: 35, name: 'O ESTACIONAMENTO DO ATACADÃO', short: 'ESTACIONAMENTO' },
+  { n: 3, pal: [1], time: 180, spawn: 4, hp: 5, kills: 50, name: 'FAZENDA DO CELEIRO', short: 'CELEIRO' }
 ];
 const DIF = ['FÁCIL', 'NORMAL', 'DIFÍCIL', 'MUITO DIFÍCIL', 'IMPOSSÍVEL'];
 const DIFF_MULT = [0.7, 1, 1.35, 1.9, 2.6];
@@ -94,14 +101,20 @@ let keys2 = {}, prev2 = {};
 let coop = false;
 let state = 'title';
 let lv = 0, score = 0;
-let H = null, H2 = null, S = null, M = [], shots = [], drops = [], shelves = [], pops = [], parts = [];
-let time = 0, spawnT = 0;
+let H = null, H2 = null, S = null, M = [], shots = [], spits = [], drops = [], shelves = [], pops = [], parts = [];
+let walls12 = [];
+let time = 0, spawnT = 0, wallClock = 30, wallsReleased = 0;
+let reacherOn = false, reacherT = 0;
 let inv = [], sel_i = 0, water = 1, coffee = 1;
 let pallet = 0, boxes = 0, total = 0, prod = 70, errors = 0, streak = 0;
 let flash = 0, flashC = '#fff', shake = 0, t = 0, wait = 0, paused = false;
+let pauseStartedAt = 0;
+// Pausa de verdade: congela também o timer de sobrevivência da fase 4 (senão dava pra farmar troféu pausado)
+function doPause() { if (!paused) { paused = true; pauseStartedAt = Date.now(); } }
+function doResume() { if (paused) { paused = false; if (lv === 3 && p4Start) p4Start += Date.now() - pauseStartedAt; } }
 let sound = true, ac = null, mg = null, nb = null;
 let sel = 0, sub = false, diff = 1, saved = null, endT = 0;
-let kills = 0, cutI = 0, cutT = 0, cutDone = false;
+let kills = 0, cutI = 0, cutT = 0, cutDone = false, p4CutDone = false;
 let fsPad = 0, mode = 0, vol = 7, dev = 'kb', gp = null, gp2 = null;
 let kb = {}, pk = {}, pk2 = {}, ms = {}, tc = {}, pu = {};
 let toast = 0, toastT = '', wasCr = false;
@@ -116,6 +129,7 @@ function fadeTo(cb, speed = 0.1) {
 }
 
 try { saved = JSON.parse(localStorage.getItem('heroi2')); } catch (e) {}
+let topOnlyRecord = true; // top global: só mostra o nome de novo se bater o recorde
 try {
   const C = JSON.parse(localStorage.getItem('heroi_cfg'));
   if (C) {
@@ -123,10 +137,11 @@ try {
     vol = C.vol ?? 7;
     diff = C.diff ?? 1;
     sound = C.sound !== false;
+    if (typeof C.topOnlyRecord === 'boolean') topOnlyRecord = C.topOnlyRecord;
   }
 } catch (e) {}
 const saveCfg = () => {
-  try { localStorage.setItem('heroi_cfg', JSON.stringify({ mode, vol, diff, sound })); } catch (e) {}
+  try { localStorage.setItem('heroi_cfg', JSON.stringify({ mode, vol, diff, sound, topOnlyRecord })); } catch (e) {}
 };
 
 // ===== SAVE SLOTS & DUAL INVENTORIES / WALLETS =====
@@ -275,6 +290,92 @@ function save(v) {
 }
 window.__newgame = () => curSlot >= 0 && !SL[curSlot];
 
+// ===== TOP GLOBAL (Firebase Realtime Database) =====
+// COMO LIGAR: no Firebase Console crie um projeto > Realtime Database > crie o banco
+// e cole a URL dele aqui no lugar de SEU-PROJETO. Regras do banco:
+// { "rules": { "leaderboard": { ".read": true, ".write": true, ".indexOn": ["timeMs"] } } }
+// Sem a URL, o top funciona só local, no navegador de cada jogador.
+const FB_URL = 'https://heroi-da-reposicao-default-rtdb.firebaseio.com';
+const FB_ON = FB_URL.indexOf('SEU-PROJETO') < 0;
+let playerName = '';
+try { playerName = (localStorage.getItem('heroi_player') || '').slice(0, 12); } catch (e) {}
+let topList = [];
+let topStatus = FB_ON ? 'carregando...' : 'top local (sem Firebase)';
+let p4Start = 0; // início da tentativa na fase 4 (sobrevivência)
+const GOLD_TIME = 60000; // 1 minuto vivo na fase 4 = troféu de ouro
+let trophyT = 0; // animação do troféu na tela
+let goldMin = 0; // último minuto de ouro já celebrado na fase 4
+let myBest = 0; // recorde pessoal de sobrevivência na fase 4 (ms)
+try { myBest = parseInt(localStorage.getItem('heroi_best') || '0', 10) || 0; } catch (e) {}
+function fmtTopTime(ms) { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function askPlayerName() {
+  try {
+    const n = (window.prompt('Seu nome no top global (só o nome):', playerName || '') || '').trim().slice(0, 12);
+    if (n) { playerName = n; localStorage.setItem('heroi_player', n); }
+  } catch (e) {}
+  return playerName;
+}
+function loadLocalTop() { try { topList = JSON.parse(localStorage.getItem('heroi_top') || '[]'); } catch (e) { topList = []; } }
+function loadTop() {
+  loadLocalTop();
+  if (!FB_ON) { topStatus = 'top local (sem Firebase)'; return; }
+  fetch(FB_URL + '/leaderboard.json?orderBy=%22timeMs%22&limitToLast=10')
+    .then(r => r.json()).then(d => {
+      if (!d) { topStatus = 'sem tempos ainda'; return; }
+      topList = Object.values(d).sort((a, b) => b.timeMs - a.timeMs).slice(0, 10);
+      topStatus = 'top global';
+    }).catch(() => { topStatus = 'top local (sem conexão)'; });
+}
+function submitTopTime(ms) {
+  if (!playerName) askPlayerName();
+  if (!playerName) return;
+  if (topOnlyRecord && ms <= myBest) return; // não bateu o recorde: o nome não entra de novo na lista
+  myBest = Math.max(myBest, ms);
+  try { localStorage.setItem('heroi_best', String(myBest)); } catch (e2) {}
+  const e = { name: playerName, timeMs: ms, date: new Date().toISOString().slice(0, 10), mode: DIF[diff] };
+  const loc = topList.concat([e]).sort((a, b) => b.timeMs - a.timeMs).slice(0, 10);
+  topList = loc;
+  try { localStorage.setItem('heroi_top', JSON.stringify(loc)); } catch (e2) {}
+  if (FB_ON) fetch(FB_URL + '/leaderboard.json', { method: 'POST', body: JSON.stringify(e) }).then(() => loadTop()).catch(() => {});
+}
+const MODE_COLOR = { 'FÁCIL': '#7dff9a', 'NORMAL': '#9fb0d8', 'DIFÍCIL': '#ffd23f', 'MUITO DIFÍCIL': '#ff9f43', 'IMPOSSÍVEL': '#ff6b57' };
+function drawTopPanel() {
+  r(252, 148, 218, 106, '#14121c');
+  r(254, 150, 214, 102, '#1b2145');
+  txt('TOP GLOBAL · TEMPO VIVO NA FASE 4', 360, 162, 9, '#ffd23f');
+  txt(topStatus, 360, 173, 7, '#4ff0d0');
+  const show = topList.slice(0, 5);
+  if (!show.length) txt('sem tempos ainda — seja o primeiro!', 360, 190, 8, '#9fb0d8');
+  show.forEach((e, i) => {
+    const mine = playerName && e.name === playerName;
+    txt((i + 1) + '. ' + (e.timeMs >= GOLD_TIME ? '★ ' : '') + e.name, 262, 188 + i * 13, 8, mine ? '#7dff9a' : '#fff', 'left');
+    txt(fmtTopTime(e.timeMs), 458, 188 + i * 13, 8, mine ? '#7dff9a' : '#ffd23f', 'right');
+    if (e.mode) txt(e.mode, 376, 188 + i * 13, 7, MODE_COLOR[e.mode] || '#9fb0d8', 'center');
+  });
+  txt(playerName ? 'VOCE: ' + playerName + ' · N: trocar nome' : 'N: criar sua conta (so o nome)', 360, 246, 7, '#8fe4ff');
+}
+function drawTrophy() {
+  if (trophyT <= 0) return;
+  const bob = Math.abs(Math.sin(t / 5)) * 26; // troféu pulando
+  const cx = 240, cy = 140 - bob;
+  x.save();
+  x.globalAlpha = Math.min(1, (300 - trophyT) / 15, trophyT / 40);
+  r(120, 38, 240, 152, 'rgba(8,10,20,0.88)');
+  r(121, 39, 238, 150, '#1b2145');
+  txt('TROFÉU DE OURO!', 240, 68, 14, '#ffd23f');
+  r(cx - 26, cy - 28, 52, 34, '#ffd23f');
+  r(cx - 26, cy - 28, 52, 8, '#ffe98a');
+  r(cx - 34, cy - 26, 8, 22, '#ffd23f');
+  r(cx + 26, cy - 26, 8, 22, '#ffd23f');
+  r(cx - 6, cy + 6, 12, 16, '#ffd23f');
+  r(cx - 20, cy + 22, 40, 8, '#ffd23f');
+  txt('★', cx, cy - 8, 20, '#fff200');
+  txt((playerName || 'VOCÊ') + ' SOBREVIVEU ' + goldMin + (goldMin === 1 ? ' MINUTO' : ' MINUTOS'), 240, 168, 9, '#7dff9a');
+  txt('NA FASE 4!', 240, 180, 9, '#7dff9a');
+  x.restore();
+}
+loadTop();
+
 let phaseSnap = null;
 function takePhaseSnapshot() {
   phaseSnap = {
@@ -302,6 +403,14 @@ const VD = document.createElement('video');
 VD.src = VID;
 VD.playsInline = true;
 VD.preload = 'auto';
+const P4_MUS = new Audio(P4M);
+P4_MUS.loop = true;
+window.__MUS = P4_MUS;
+// CUTSCENE FASE 3 -> 4: vídeo mp4 do usuário (48s, com áudio), embutido como P4VID
+const P4V = document.createElement('video');
+P4V.src = P4VID;
+P4V.playsInline = true;
+P4V.preload = 'auto';
 
 const MS = { iz: new Audio(IZ), bb: new Audio(BBM), dx: new Audio(DEXTM), twd: new Audio(TWDM) };
 for (const k in MS) MS[k].loop = true;
@@ -359,12 +468,16 @@ function musicStep() {
 
   const silentStates = ['over', 'shopcut', 'slots', 'chapter'];
   let wantMU = null;
+  let wantP4 = false;
 
   if (!CUR_MS && !paused && sound && !silentStates.includes(state)) {
     if (state === 'title' || state === 'exit' || state === 'clear' || state === 'win' || state === 'ending' || state === 'shop') {
       wantMU = 'l';
     } else if (state === 'cut') {
       wantMU = 'k';
+    } else if (lv === 3 && (state === 'p4play' || state === 'p4end' || state === 'ready' || state === 'play')) {
+      // Música da fase 4 só depois da cutscene em vídeo: 'p4cut' fica fora, senão toca por cima do áudio do vídeo
+      wantP4 = true;
     } else if (state === 'ready' || state === 'play') {
       wantMU = ['a', 'b', 'c'][Math.min(lv, 2)];
     }
@@ -387,6 +500,13 @@ function musicStep() {
   if (wantMU && !paused && sound && MU[wantMU].paused && mt++ % 15 === 0) {
     const p = MU[wantMU].play();
     p && p.catch && p.catch(() => {});
+  }
+
+  if (wantP4 && !paused && sound) {
+    P4_MUS.volume = Math.min(1, (vol / 10) * 0.35);
+    if (P4_MUS.paused) P4_MUS.play().catch(() => {});
+  } else if (!P4_MUS.paused) {
+    P4_MUS.pause();
   }
 }
 
@@ -454,7 +574,11 @@ const SFX = {
   ss: d => nz(0.04, Math.max(0.005, 0.04 - d / 6000), 700, 300),
   sp: (n, sad) => { for (let i = 0; i < n; i++) beep((sad ? 150 : 190) + Math.random() * 90, 0.05, 'square', i * 0.07, 0.022); },
   sg: () => { nz(0.7, 0.04, 900, 250, 0.25, 'lowpass'); beep(230, 0.7, 'sine', 0.25, 0.03, 130); },
-  dlg: () => beep(440 + Math.random() * 140, 0.025, 'square', 0, 0.018)
+  dlg: () => beep(440 + Math.random() * 140, 0.025, 'square', 0, 0.018),
+  spit: () => { beep(480, 0.09, 'sine', 0, 0.05, 140); nz(0.09, 0.05, 1200, 300); },
+  crack: () => { nz(0.06, 0.07, 900, 150); beep(120, 0.05, 'square', 0, 0.04, 60); },
+  quebra: () => { beep(90, 0.4, 'sawtooth', 0, 0.08, 40); nz(0.4, 0.08, 400, 100); },
+  fix: () => { beep(523, 0.1, 'square', 0, 0.05); beep(659, 0.1, 'square', 0.08, 0.05); beep(784, 0.14, 'square', 0.16, 0.05); }
 };
 const jingle = (n, ty = 'square') => n.forEach((f, i) => beep(f, 0.14, ty, i * 0.09));
 
@@ -819,6 +943,18 @@ const CHAPTERS = [
     lines: [
       'Os carrinhos e caixas possuídas invadiram o estacionamento inteiro!',
       'Um misterioso Xerife surge da neblina para lutar lado a lado com vocês. Limpem a área!'
+    ],
+    portrait: 'p1',
+    speaker: 'XERIFE'
+  },
+  {
+    num: 'CAPÍTULO 4',
+    title: 'FAZENDA DO CELEIRO',
+    place: 'ZOMBIE INVASION · CELEIRO NA MADRUGADA',
+    goal: 'Sobreviva às 3 ondas e recupere as 3 Chaves Caveira!',
+    lines: [
+      'Fugindo do Atacadão, o grupo se abrigou em um antigo celeiro cercado pela névoa da lua cheia...',
+      'Agora é tiro em primeira pessoa! Segure as cercas com a Espingarda e o Rifle de Caça!'
     ],
     portrait: 'p1',
     speaker: 'XERIFE'

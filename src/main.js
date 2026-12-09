@@ -7,6 +7,7 @@ const rOnce = (...a) => a.some(n => remoteKeys2 && remoteKeys2[n] && !prevRKeys[
 
 function toMenu() {
   if (typeof netClose === 'function' && netRole) netClose();
+  p4Start = 0; trophyT = 0; goldMin = 0; loadTop();
   state = 'title';
   sel = 0;
   sub = false;
@@ -14,6 +15,7 @@ function toMenu() {
   paused = false;
   clearRadio();
   try { VD.pause(); } catch (e) {}
+  try { P4V.pause(); } catch (e) {}
 }
 
 function enterChapterFlow() {
@@ -66,9 +68,12 @@ function launchCurrentPhase(withCut = true) {
       cutSfx(0);
     } else state = 'ready';
   } else {
-    state = 'ending';
-    endSeqT = 0;
-    endPage = 0;
+    init4();
+    if (withCut && !p4CutDone) {
+      state = 'p4cut';
+      cutI = 0; cutT = 0;
+      try { P4V.currentTime = 0; P4V.muted = !sound; P4V.volume = sound ? Math.min(1, vol / 10) : 0; P4V.play().catch(() => {}); } catch (e) {}
+    } else state = 'ready';
   }
 }
 
@@ -183,6 +188,7 @@ function applySavedSlot(index, online) {
   else SHOP_ST2 = { c: 500, ls: score };
   if (s.INV2) normalizeInvObj(INV2, s.INV2);
   cutDone = lv > 2;
+  p4CutDone = false;
   slotConfirm = -1;
   return true;
 }
@@ -233,7 +239,7 @@ function stepSlots(once) {
       SL[sS] = null;
       lv = 0; score = 0;
       resetSlotInventories();
-      cutDone = false; seenShopCut = false;
+      cutDone = false; p4CutDone = false; seenShopCut = false;
       persistSlots();
       persistShop();
       slotConfirm = -1;
@@ -428,8 +434,8 @@ function drawCutscene(arr, totalFrames, maxT, label) {
     x.save();
     x.imageSmoothingEnabled = true;
     const zoom = 1 + Math.min(0.03, cutT / maxT * 0.03);
-    const dw = 432;
-    const dh = 306;
+    const dw = label === 'CAPÍTULO 4' ? 360 : 432;
+    const dh = label === 'CAPÍTULO 4' ? 270 : 306;
     const dx = (480 - dw * zoom) / 2;
     const dy = (302 - dh * zoom) / 2;
     x.globalAlpha = Math.min(1, cutT / 14);
@@ -454,13 +460,13 @@ function drawEnding() {
   r(0, 286, 480, 2, '#f47b20'); r(0, 288, 480, 3, '#1d6b3a');
 
   if (endPage === 0) {
-    txt('EPÍLOGO · FUGA DO DEPÓSITO', 240, 58, 14, '#ff9f43');
+    txt('EPÍLOGO · AMANHECER NO CELEIRO', 240, 58, 14, '#ff9f43');
     r(40, 74, 400, 128, '#11162a'); r(41, 75, 398, 126, '#2a355c'); r(42, 76, 396, 124, '#151c33');
     spr(A('win', 12), coop ? 150 : 185, 192, 0, false);
     if (coop && I2.win) sprP2(A2('win', 12), 235, 192, false);
     const sxWin = I.sx[13];
     if (sxWin && sxWin.width) put(sxWin, coop ? 320 : 295, 192, 92, true);
-    const story = 'BOOOOM! As três cargas de C4 explodiram o núcleo da Fonte! O depósito desabou e o amanhecer trouxe paz ao Atacadão.';
+    const story = 'Com as 3 Chaves Caveira recuperadas e o Colosso derrotado no celeiro, a horda recuou ao amanhecer. O Atacadão está a salvo!';
     wrapText(story, 370, 9).forEach((ln, i) => txt(ln, 240, 224 + i * 14, 9, '#eef3ff'));
   } else if (endPage === 1) {
     txt('RELATÓRIO FINAL DA MISSÃO', 240, 58, 14, '#7dff9a');
@@ -573,6 +579,13 @@ function step() {
     return done();
   }
 
+  if (state === 'p4cut') {
+    // CUTSCENE EM VÍDEO: roda o mp4 do usuário com áudio até o fim; ENTER/ESC/clique pula
+    const sk = once('Enter', 'Space', 'KeyE', 'Escape') || M2.l || M2.r || P4V.ended;
+    if (sk) { try { P4V.pause(); } catch (e) {} p4CutDone = true; state = 'ready'; wait = 100; SFX.mm(); }
+    return done();
+  }
+
   if (state === 'ending') { stepEnding(once); return done(); }
 
   if (state === 'over' || state === 'clear') {
@@ -581,6 +594,7 @@ function step() {
     else if (state === 'over' && kb.KeyL && !prev._kl) { restorePhaseSnapshot(); openShop(false); }
     else if (endT > 30 && (once('Enter', 'Space', 'KeyE') || rOnce('Enter', 'Space') || M2.l)) {
       if (state === 'clear') {
+        if (lv === 3 && p4Start) { submitTopTime(Date.now() - p4Start); p4Start = 0; }
         if (lv >= LV.length - 1) { state = 'ending'; endSeqT = 0; endPage = 0; SFX.mm(); }
         else { lv++; enterChapterFlow(); }
       } else { restorePhaseSnapshot(); launchCurrentPhase(false); }
@@ -590,25 +604,34 @@ function step() {
   }
 
   if (paused && (M2.l || M2.r)) {
-    if (M2.l) paused = false; else toMenu();
+    if (M2.l) doResume(); else toMenu();
     return done();
   }
-  if (once('KeyP')) { paused = !paused; SFX.tg(); }
-  if (once('Escape')) { if (paused) toMenu(); else paused = true; return done(); }
+  if (once('KeyP')) { if (paused) doResume(); else doPause(); SFX.tg(); }
+  if (once('Escape')) { if (paused) toMenu(); else doPause(); return done(); }
   if (paused) return done();
 
   shake *= 0.85;
   if (S && S.st > 0) S.st--;
   if (flash > 0) flash--;
+  if (trophyT > 0) trophyT--;
 
   if (state === 'ready') {
-    if (--wait <= 0) { state = 'play'; jingle([659, 880], 'square'); }
+    if (--wait <= 0) { state = 'play'; if (lv === 3) { p4Start = Date.now(); goldMin = 0; } jingle([659, 880], 'square'); }
     return done();
   }
 
   if (state === 'play') {
     if (once('KeyV')) triggerKorg(0);
     if (coop && makePlayerInput(1).once('KeyV')) triggerKorg(1);
+    if (lv === 3 && p4Start) {
+      const mins = Math.floor((Date.now() - p4Start) / GOLD_TIME);
+      if (mins >= 1 && mins > goldMin) {
+        goldMin = mins; trophyT = 300;
+        jingle([392, 523, 659, 784, 1047, 1319], 'square');
+        toast = 200; toastT = 'TROFÉU DE OURO! ' + mins + (mins === 1 ? ' MINUTO' : ' MINUTOS') + ' VIVO NA FASE 4!';
+      }
+    }
   }
   if (window.__fz > 0) window.__fz--;
   if (korgFxT > 0) korgFxT--;
@@ -616,7 +639,8 @@ function step() {
   stepRadio();
 
   if (lv < 2) step12();
-  else step3();
+  else if (lv === 2) step3();
+  else step4();
 
   return done();
 }
@@ -666,11 +690,23 @@ function draw() {
     drawShop();
   } else if (state === 'cut') {
     drawCutscene(I.cut, I.cut.length, 190, 'CAPÍTULO 3');
+  } else if (state === 'p4cut') {
+    // CUTSCENE EM VÍDEO: mp4 do usuário com áudio; se o vídeo não carregar, volta pros frames
+    if (P4V.videoWidth) {
+      r(0, 0, 480, 320, '#0d1020');
+      x.imageSmoothingEnabled = true;
+      x.drawImage(P4V, 0, 27, 480, 266);
+      x.imageSmoothingEnabled = false;
+      txt('CAPÍTULO 4 · ENTER / CLIQUE: pular', 240, 312, 8, '#ffd23f');
+    } else {
+      drawCutscene(P4C_IMG, P4C_IMG.length, 310, 'CAPÍTULO 4');
+    }
   } else if (state === 'ending') {
     drawEnding();
   } else {
     if (lv < 2) draw12();
-    else draw3();
+    else if (lv === 2) draw3();
+    else draw4();
 
     if (window.__fz > 0 || korgFxT > 0) {
       if (window.__fz > 0) {
@@ -689,6 +725,7 @@ function draw() {
     }
   }
 
+  drawTrophy();
   if (toast > 0) { toast--; txt(toastT, 240, 12, 9, '#4ff0d0'); }
   if (fadeAlpha > 0) { x.fillStyle = 'rgba(0,0,0,' + fadeAlpha + ')'; x.fillRect(0, 0, 480, 320); }
 }
@@ -727,7 +764,7 @@ c.addEventListener('mousedown', e => {
     }
     if (state === 'play') M2.playActive = true;
     if (b === 0) ms.KeyJ = 1;
-    else if (b === 2) { if (lv === 3) M2.r = 1; else ms.KeyE = 1; }
+    else if (b === 2) { if (lv === 3 && coop) M2.r = 1; else ms.KeyE = 1; }
     else if (b === 3) ms.KeyQ = 1;
     else if (b === 4) ms.KeyF = 1;
   } else {
