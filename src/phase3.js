@@ -629,6 +629,10 @@ function drawPlayer3Sprite(pl) {
   }
   const bank = pl.idx === 1 && I2.idle ? I2 : I;
   const pickF = (k, sp = 8) => (bank[k] && bank[k].length) ? bank[k][(t / sp | 0) % bank[k].length] : I[k][(t / sp | 0) % I[k].length];
+  // walk3/run3 vêm das folhas clarkSprite.png / DexterSprite.png (src/p3_assets.js)
+  const pick3 = (k, alt, sp) => (bank[k] && bank[k].length)
+    ? bank[k][(t / sp | 0) % bank[k].length]
+    : pickF(alt, sp);
   let im;
   if (state === 'over' || pl.down) im = bank.dead[0];
   else if (state === 'clear') im = pickF('win', 12);
@@ -638,7 +642,7 @@ function drawPlayer3Sprite(pl) {
   else if (pl.act === 'boost') im = bank.agil[Math.min(bank.agil.length - 1, (24 - pl.at) / 3 | 0)];
   else if (pl.act === 'atk') im = bank.atk[pl.at > 6 ? 0 : Math.min(1, bank.atk.length - 1)];
   else if (pl.dash > 0) im = bank.jump[Math.min(1, bank.jump.length - 1)];
-  else if (pl.mv) im = pl.run ? pickF('run', 5) : pickF('walk', 7);
+  else if (pl.mv) im = pl.run ? pick3('run3', 'run', 5) : pick3('walk3', 'walk', 7);
   else im = pickF('idle', 34);
   if (!im || !im.width) return;
   if (pl.inv > 0 && t % 8 < 3 && state === 'play' && !pl.down) return;
@@ -835,12 +839,12 @@ function draw3() {
   const pad = D() === 'pad';
   if (state === 'ready') {
     panel('FASE 3', '#ffd23f', LV[2].name, 'Derrotem ' + GOAL3 + ' monstros junto com o Xerife!',
-      coop ? 'P1: WASD+J+Espaço  |  P2: Setas+;/L+Shift Dir' : (pad ? 'Direcional: andar · □: atirar · ✕: esquiva' : 'WASD: andar · J/clique: atirar · Espaço: esquiva · B: bomba'));
+      coop ? 'P1: WASD + Shift correr + J + Espaço | P2: Setas + Shift Dir + ;/L' : (pad ? 'Direcional: andar · Shift: correr · □: atirar · ✕: esquiva' : 'WASD: andar · Shift: correr · J/clique: atirar · Espaço: esquiva · B: bomba'));
   }
   if (paused) {
     panel('PAUSA', '#fff',
-      'P1: WASD mover · J atirar · Espaço esquiva · Q água · F agil · B bomba · V KORG',
-      coop ? 'P2: Setas mover · ;/L atirar · Shift Dir esquiva · U água · O agil · I bomba · N KORG' : 'P: voltar · ESC: menu principal',
+      'P1: WASD mover · Shift correr · J atirar · Espaço esquiva · Q água · F agil · B bomba · V KORG',
+      coop ? 'P2: Setas mover · Shift Dir correr · ;/L atirar · U água · O agil · I bomba · N KORG' : 'P: voltar · ESC: menu principal',
       'P: voltar · ESC: menu principal'
     );
   }

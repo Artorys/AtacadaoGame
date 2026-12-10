@@ -25,6 +25,8 @@ for (const [name, chunk] of [['SRC/MU', l10], ['VZ/VA', vzAssets], ['SA', l185],
 
 const p2Assets = fs.readFileSync(path.join(root, 'src', 'p2_assets.js'), 'utf8');
 const p1Assets = fs.readFileSync(path.join(root, 'src', 'p1_assets.js'), 'utf8');
+// P3: animações de andar/correr da Fase 3 (walk3/run3) a partir das folhas novas
+const p3Assets = fs.readFileSync(path.join(root, 'src', 'p3_assets.js'), 'utf8');
 
 // Loja de músicas: embute os MP3 da pasta Assets para manter o index.html standalone
 const audioAssets = [
@@ -32,7 +34,7 @@ const audioAssets = [
   ['TWDM', path.join(root, 'Assets', 'twd-theme.mp3')]
 ].map(([name, file]) => 'const ' + name + '="data:audio/mpeg;base64,' + fs.readFileSync(file).toString('base64') + '";');
 
-const assetsBlock = [l10, vzAssets, l185, p4sAssets, p2Assets, p1Assets, p4fAssets, ...audioAssets].join('\n');
+const assetsBlock = [l10, vzAssets, l185, p4sAssets, p2Assets, p1Assets, p3Assets, p4fAssets, ...audioAssets].join('\n');
 const style = fs.readFileSync(path.join(root, 'src', 'style.css'), 'utf8');
 const jsFiles = ['engine.js', 'phases12.js', 'phase3.js', 'phase4.js', 'shop.js', 'net.js', 'main.js'];
 const scriptBlock = jsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(root, 'src', f), 'utf8')).join('\n\n');
