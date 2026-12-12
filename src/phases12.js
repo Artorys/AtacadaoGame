@@ -918,6 +918,13 @@ function hud12() {
 function heroImgFor(pl) {
   const bank = pl.idx === 1 && I2.idle ? I2 : I;
   const pickF = (k, sp = 8) => (bank[k] && bank[k].length) ? bank[k][(t / sp | 0) % bank[k].length] : I[k][(t / sp | 0) % I[k].length];
+  // Andar/correr: normaliza a cadência pelo número de quadros para P1 e P2
+  // (bancos diferentes: 6/4 no andar, 5/5 na corrida) manterem o mesmo passo.
+  const pickMove = (k, sp) => {
+    const arr = (bank[k] && bank[k].length) ? bank[k] : I[k];
+    const per = sp * 6 / arr.length;
+    return arr[(t / per | 0) % arr.length];
+  };
   if (state === 'over' || pl.down) return bank.dead[0];
   if (state === 'clear') return pickF('win', 12);
   if (pl.act === 'dance') return I.dance[(pl.dt / 7 | 0) % I.dance.length];
@@ -928,7 +935,7 @@ function heroImgFor(pl) {
   if (pl.act === 'pick') return pickF('pick', 5);
   if (pl.vy !== 0) return bank.jump[pl.vy < -3 ? 0 : pl.vy < 2 ? 1 : Math.min(2, bank.jump.length - 1)];
   if (pl.crouch) return bank.crouch[Math.min(2, bank.crouch.length - 1)];
-  if (pl.mv) return pl.run || pl.agil > 0 ? pickF('run', 5) : pickF('walk', 7);
+  if (pl.mv) return pickMove(pl.run || pl.agil > 0 ? 'run' : 'walk', pl.run || pl.agil > 0 ? 5 : 7);
   return pickF('idle', 34);
 }
 

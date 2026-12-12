@@ -629,10 +629,15 @@ function drawPlayer3Sprite(pl) {
   }
   const bank = pl.idx === 1 && I2.idle ? I2 : I;
   const pickF = (k, sp = 8) => (bank[k] && bank[k].length) ? bank[k][(t / sp | 0) % bank[k].length] : I[k][(t / sp | 0) % I[k].length];
-  // walk3/run3 vêm das folhas clarkSprite.png / DexterSprite.png (src/p3_assets.js)
-  const pick3 = (k, alt, sp) => (bank[k] && bank[k].length)
-    ? bank[k][(t / sp | 0) % bank[k].length]
-    : pickF(alt, sp);
+  // walk3/run3 vêm das folhas clarkSprite.png / DexterSprite.png (src/p3_assets.js).
+  // A cadência é normalizada pela quantidade de quadros para P1 e P2 andarem/correrem juntos,
+  // mesmo com bancos de tamanhos diferentes.
+  const pick3 = (k, alt, sp) => {
+    const arr = (bank[k] && bank[k].length) ? bank[k] : null;
+    if (!arr) return pickF(alt, sp);
+    const per = sp * 6 / arr.length;
+    return arr[(t / per | 0) % arr.length];
+  };
   let im;
   if (state === 'over' || pl.down) im = bank.dead[0];
   else if (state === 'clear') im = pickF('win', 12);

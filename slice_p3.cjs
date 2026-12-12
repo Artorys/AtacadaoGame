@@ -178,8 +178,11 @@ const SHEETS = {
     removeBg: false,
     frame: [128, 118],
     rows: {
+      // 6 quadros de passada (a linha tem 4 poses paradas + 6 de caminhada).
       walk: { y: [87, 322], cols: [[680, 803], [876, 983], [1044, 1147], [1211, 1314], [1387, 1487], [1553, 1652]] },
-      run: { y: [431, 643], cols: [[31, 142], [188, 311], [331, 450], [476, 591], [651, 793], [828, 977], [1012, 1166], [1201, 1359], [1403, 1559], [1604, 1718]] }
+      // A linha "CORRENDO" tem 4 quadros de arranque (quase andando), 5 de
+      // sprint e 1 de recuperação no fim. Usamos só o ciclo de sprint.
+      run: { y: [431, 643], cols: [[651, 793], [828, 977], [1012, 1166], [1201, 1359], [1403, 1559]] }
     }
   },
   dexter: {
@@ -187,8 +190,12 @@ const SHEETS = {
     removeBg: true,
     frame: [128, 100],
     rows: {
-      walk: { y: [93, 325], cols: [[680, 802], [877, 986], [1048, 1152], [1217, 1319], [1395, 1496], [1563, 1662]] },
-      run: { y: [435, 650], cols: [[22, 133], [181, 304], [326, 445], [472, 588], [651, 792], [824, 979], [1014, 1170], [1209, 1365], [1414, 1568], [1615, 1725]] }
+      // Na folha do Dexter a linha tem IDLE (2) + ANDANDO (4) + CORRENDO (4).
+      // O recorte antigo pegava quadros de corrida no meio da caminhada.
+      // Ordem do ciclo: contato → passagem → contato oposto → passagem.
+      walk: { y: [93, 325], cols: [[680, 802], [344, 442], [877, 986], [500, 598]] },
+      // Linha "RUNNING": 4 quadros de arranque + 5 de sprint + 1 recuperação.
+      run: { y: [435, 650], cols: [[651, 792], [840, 979], [1021, 1170], [1218, 1365], [1420, 1568]] }
     }
   }
 };
