@@ -452,8 +452,13 @@ function stepOnePlayer12(pl, inp) {
     if (mv && !busy) pl.f = mv;
     mv = 0;
   }
-  pl.run = any('ShiftLeft', 'ShiftRight') && pl.en > 5 && mv !== 0;
+  // Corrida: segurando Shift corre continuamente. A energia só limita quando
+  // se PODE começar a correr; depois continua até soltar/parar. Evita o sprite
+  // alternar entre andar e correr quando a energia chega ao limite.
+  pl.run = any('ShiftLeft', 'ShiftRight') && mv !== 0 && (pl.run || pl.en > 5);
   pl.mv = mv;
+  // Se começar a andar durante a pose de tiro, volta para a locomoção.
+  if (mv && pl.act === 'atk') { pl.act = ''; pl.at = 0; }
   let sp = 2.1 - pl.invBox.length * 0.18;
   if (pl.run) sp *= 1.5;
   if (pl.agil > 0) sp *= 1.45;
@@ -516,9 +521,9 @@ function stepOnePlayer12(pl, inp) {
     jingle([392, 494, 587, 494, 392, 587], 'triangle');
   }
   if ((once('KeyJ', 'KeyK') || any('KeyJ')) && pl.cd <= 0 && pl.act !== 'hurt') {
-    pl.act = 'atk';
-    pl.at = 16;
     pl.cd = reacherActive() ? (pl.agil > 0 ? 20 : 34) : (pl.agil > 0 ? 13 : 22);
+    // Pose de tiro só parado; andando/correndo mantém a animação de locomoção.
+    if (!pl.mv) { pl.act = 'atk'; pl.at = pl.cd; }
     shots.push({ x: pl.x + pl.f * 20, y: pl.y - (pl.crouch ? 22 : 40), v: pl.f * 6.5, life: 32, f: pl.f, owner: pl.idx, dmg: reacherActive() ? 0.5 : 1 });
     SFX.at();
     rum(40, 0, 0.35);
@@ -931,7 +936,7 @@ function heroImgFor(pl) {
   if (pl.act === 'hurt') return pickF('hurt', 7);
   if (pl.act === 'heal') return pl.at > 20 ? pickF('heal', 5) : bank.cure[0];
   if (pl.act === 'boost') return bank.agil[Math.min(bank.agil.length - 1, (24 - pl.at) / 3 | 0)];
-  if (pl.act === 'atk') return pl.crouch ? bank.crouch[Math.min(2, bank.crouch.length - 1)] : bank.atk[pl.at > 9 ? 0 : Math.min(1, bank.atk.length - 1)];
+  if (pl.act === 'atk' && !pl.mv) return pl.crouch ? bank.crouch[Math.min(2, bank.crouch.length - 1)] : bank.atk[pl.at > 9 ? 0 : Math.min(1, bank.atk.length - 1)];
   if (pl.act === 'pick') return pickF('pick', 5);
   if (pl.vy !== 0) return bank.jump[pl.vy < -3 ? 0 : pl.vy < 2 ? 1 : Math.min(2, bank.jump.length - 1)];
   if (pl.crouch) return bank.crouch[Math.min(2, bank.crouch.length - 1)];
